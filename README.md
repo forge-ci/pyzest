@@ -3,7 +3,7 @@
 **Put some zests into your tests!**
 
 PyZest is a Forge-CI fork of [Rustest](https://github.com/Apex-Engineers-Inc/rustest).
-Version 0.1.1 is a launcher for the published Rustest 1.1.4 engine. It defaults to
+Version 0.1.2 is a launcher for the published Rustest 1.1.4 engine. It defaults to
 automatic worker selection and skips speculative worker startup. It runs Python
 tests using Rustest's pytest compatibility layer and pytest fallback.
 
@@ -314,3 +314,5 @@ covers setup.
 ## License
 
 MIT. See [LICENSE](https://github.com/Apex-Engineers-Inc/rustest/blob/main/LICENSE).
+
+See [PyZest releases](RELEASE.md) for CI and PyPI publishing.

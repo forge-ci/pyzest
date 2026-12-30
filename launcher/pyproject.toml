@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "pyzest"
-version = "0.1.1"
+version = "0.1.2"
 description = "Run Python tests through Rustest with automatic or explicit worker counts"
 requires-python = ">=3.12"
 dependencies = ["rustest==1.1.4", "pytest>=8"]

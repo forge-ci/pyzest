@@ -1,0 +1,91 @@
+name: Auto-release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full main commit SHA
+        required: true
+        type: string
+      dry_run:
+        description: Verify without publishing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pyzest-release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'forge-ci/pyzest' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED: ${{ inputs.candidate_sha }}
+        run: test "$EXPECTED" = "$GITHUB_SHA"
+      - id: plan
+        env:
+          BEFORE: ${{ github.event.before }}
+          DRY_RUN: ${{ toJSON(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: python3 ci/release.py
+
+  verify:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [prepare, verify]
+    if: needs.prepare.outputs.publish == 'true'
+    environment: pypi
+    permissions:
+      actions: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - working-directory: dist
+        run: |
+          sha256sum --check SHA256SUMS
+          mv SHA256SUMS ..
+      - uses: pypa/gh-action-pypi-publish@cef221092ed1bacb1cc03d23a2d87d1d172e277b
+        with:
+          packages-dir: dist/
+
+  release:
+    needs: [prepare, verify, publish]
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+          path: dist
+      - working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          sha256sum --check SHA256SUMS
+          gh release create "$TAG" *.whl *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --title "PyZest $TAG"
