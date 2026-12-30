@@ -1584,12 +1584,12 @@ def _validate_if_using_arg_names(
 
     All four are collection errors, exit 2, on both runners.
     """
-    defaults = _default_arg_names(func)
-    func_name = str(_safe_getattr(func, "__name__", name))
     for arg in sorted(argnames):
         if arg in fixturenames:
             continue
-        if arg in defaults:
+        # Defaults only distinguish the two error messages on an invalid name.
+        func_name = str(_safe_getattr(func, "__name__", name))
+        if arg in _default_arg_names(func):
             raise CollectionRefusal(
                 f"In {func_name}: function already takes an argument "
                 + f"{arg!r} with a default value"
@@ -1629,43 +1629,13 @@ def _num_mock_patch_args(func: object) -> int:
     )
 
 
-def _fixture_names(
-    func: object,
-    name: str,
-    owner: type | None,
-    param_names: frozenset[str],
-) -> list[str]:
-    """Direct fixture parameters, in signature order (the manifest's ``fixtures``).
+def _fixture_names(argnames: Sequence[str], param_names: frozenset[str]) -> list[str]:
+    """Filter the function's requested names for this case in signature order.
 
-    Port of `_pytest/compat.py::getfuncargnames` (l. 133-171), which is what pytest
-    itself uses to decide what a test *requests*:
-
-    * only ``POSITIONAL_OR_KEYWORD`` and ``KEYWORD_ONLY`` parameters count;
-    * **a parameter with a default is not a fixture request** —
-      ``and p.default is Parameter.empty``.  ``def test_x(tmp_path, flag=1)`` requests
-      only ``tmp_path``; pytest would never try to resolve a fixture named ``flag``.
-      Verified against the installed pytest:
-      ``getfuncargnames(def test_defaults(tmp_path, flag=1, *, capsys, extra=2))``
-      returns ``('tmp_path', 'capsys')``.
-    * the bound-method first argument is dropped when the attribute is *not* a
-      ``staticmethod`` — pytest decides that with
-      ``inspect.getattr_static(cls, name)`` and an explicit comment ("Not using
-      `getattr` because we don't want to resolve the staticmethod"), **not** by
-      looking at the parameter's name.  So a method written ``def test_m(this)``
-      loses ``this``, and a ``@staticmethod`` keeps its first parameter — neither of
-      which a ``self``/``cls`` name test gets right.  The guard on
-      ``POSITIONAL_ONLY`` is ported with it.
-
-    This is :func:`_requested_argnames` minus the names the *direct* parametrization
-    supplies: those come from the decorator, not from a fixture, so reporting them as
-    requested fixtures would be a lie on the wire.  An ``indirect=`` name is **not**
-    subtracted — it really is resolved through a fixture of that name, which is what
-    `_pytest/python.py::Metafunc._get_direct_parametrize_args` encodes by filtering on
-    ``"direct"``.
+    Direct parameters supply their own values. Indirect parameters still
+    request fixtures, so the caller excludes them from param_names.
     """
-    return [
-        argname for argname in _requested_argnames(func, name, owner) if argname not in param_names
-    ]
+    return [arg for arg in argnames if arg not in param_names]
 
 
 # ---------------------------------------------------------------------------
@@ -5247,7 +5217,7 @@ def _collect_function(
                 full_parts,
                 param_id,
                 case_all_marks,
-                _fixture_names(func, name, owner, frozenset(case_values) - indirect),
+                _fixture_names(argnames, frozenset(case_values) - indirect),
                 block_segment=context.block_segment,
                 keywords=keywords,
                 needs=_plugin_needs(case_all_marks, closure) if _loaded_plugin_uses else (),
