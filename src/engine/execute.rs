@@ -3911,48 +3911,49 @@ def test_d():
         .expect("the run completes")
     }
 
-    /// A Ctrl-C while every worker is inside one long C call (numpy, a thread pool's
-    /// `result()`): the worker cannot see it, so the run ends it after the grace period
-    /// rather than waiting for the call to return (here, about a minute).
-    #[cfg(windows)]
-    #[test]
-    fn a_ctrl_c_ends_a_worker_stuck_in_c_after_the_grace_period() {
-        let tmp = tree(&[]);
-        // Absolute: the worker's working directory is not the tree.
-        let started = tmp.path().join("started");
-        write_file(
-            &tmp.path().join("test_stuck.py"),
-            &format!(
-                "import pathlib\n\n\ndef test_stuck():\n    pathlib.Path({:?}).touch()\n    sum(range(4 * 10**9))\n",
-                started.to_string_lossy()
-            ),
-        );
-        let asked = Arc::new(AtomicBool::new(false));
-        let pressed = Arc::clone(&asked);
-        // Ctrl-C once the test is running, and only once.
-        let probe = Probe(Arc::new(move || {
-            started.exists() && !pressed.swap(true, Ordering::SeqCst)
-        }));
-        let began = Instant::now();
-        let _ = run_with_launcher(
-            tmp.path(),
-            &[],
-            &real_worker(),
-            1,
-            None,
-            None,
-            RunOptions {
-                interrupted: Some(probe),
-                ..RunOptions::defaults()
-            },
-            None,
-        );
-        assert!(asked.load(Ordering::SeqCst), "the probe was never asked");
-        assert!(
-            began.elapsed() < INTERRUPT_GRACE * 3,
-            "the run waited for the stuck worker: {:?}",
-            began.elapsed()
-        );
+    pyzest_platform::win_test! {
+        /// A Ctrl-C while every worker is inside one long C call (numpy, a thread pool's
+        /// `result()`): the worker cannot see it, so the run ends it after the grace period
+        /// rather than waiting for the call to return (here, about a minute).
+        #[test]
+        fn a_ctrl_c_ends_a_worker_stuck_in_c_after_the_grace_period() {
+            let tmp = tree(&[]);
+            // Absolute: the worker's working directory is not the tree.
+            let started = tmp.path().join("started");
+            write_file(
+                &tmp.path().join("test_stuck.py"),
+                &format!(
+                    "import pathlib\n\n\ndef test_stuck():\n    pathlib.Path({:?}).touch()\n    sum(range(4 * 10**9))\n",
+                    started.to_string_lossy()
+                ),
+            );
+            let asked = Arc::new(AtomicBool::new(false));
+            let pressed = Arc::clone(&asked);
+            // Ctrl-C once the test is running, and only once.
+            let probe = Probe(Arc::new(move || {
+                started.exists() && !pressed.swap(true, Ordering::SeqCst)
+            }));
+            let began = Instant::now();
+            let _ = run_with_launcher(
+                tmp.path(),
+                &[],
+                &real_worker(),
+                1,
+                None,
+                None,
+                RunOptions {
+                    interrupted: Some(probe),
+                    ..RunOptions::defaults()
+                },
+                None,
+            );
+            assert!(asked.load(Ordering::SeqCst), "the probe was never asked");
+            assert!(
+                began.elapsed() < INTERRUPT_GRACE * 3,
+                "the run waited for the stuck worker: {:?}",
+                began.elapsed()
+            );
+        }
     }
 
     #[test]

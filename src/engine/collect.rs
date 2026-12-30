@@ -412,16 +412,9 @@ pub const RUNNING_ENV: &str = "RUSTEST_RUNNING";
 /// together): the run's cache directory, unset when nothing may be cached.
 const BYTECODE_ENV: &str = "RUSTEST_BYTECODE_DIR";
 
-/// What `multiprocessing` sets to start a virtual environment's interpreter directly
-/// (`Lib/multiprocessing/popen_spawn_win32.py`); see [`WorkerLauncher::module`].
-const VENV_LAUNCHER_ENV: &str = "__PYVENV_LAUNCHER__";
-
 /// The interpreter behind a Windows virtual environment's `python.exe`, when `python` is this
 /// process's own and is one: `sys._base_executable`.
 fn base_interpreter(python: &str) -> Option<String> {
-    if !cfg!(windows) {
-        return None;
-    }
     Python::attach(|py| {
         let sys = py.import("sys").ok()?;
         let own: String = sys.getattr("executable").ok()?.extract().ok()?;
@@ -442,13 +435,9 @@ impl WorkerLauncher {
             (RUNNING_ENV.to_string(), "1".to_string()),
             (NO_FALLBACK_ENV.to_string(), "0".to_string()),
         ];
-        let program = match base_interpreter(python_executable) {
-            Some(base) => {
-                envs.push((VENV_LAUNCHER_ENV.to_string(), python_executable.to_string()));
-                base
-            }
-            None => python_executable.to_string(),
-        };
+        let program = pyzest_platform::worker_python(python_executable, &mut envs, || {
+            base_interpreter(python_executable)
+        });
         Self {
             program,
             args: vec!["-m".to_string(), "rustest._boot".to_string()],
@@ -2018,11 +2007,7 @@ fn session_conftests(
                 .filter(|path| path.is_dir())
                 .collect();
             // `Path.glob` lists in directory order: NTFS's is case-insensitive.
-            if cfg!(windows) {
-                subdirs.sort_by_key(|path| path.to_string_lossy().to_lowercase());
-            } else {
-                subdirs.sort();
-            }
+            pyzest_platform::sort_dirs(&mut subdirs);
             for subdir in subdirs {
                 initial.extend(chain(&subdir));
             }
@@ -2063,11 +2048,7 @@ fn session_conftests(
 
 /// pytest's `anchor.glob("test*")` match, which is case-insensitive on Windows.
 fn is_test_glob(name: &str) -> bool {
-    if cfg!(windows) {
-        name.to_lowercase().starts_with("test")
-    } else {
-        name.starts_with("test")
-    }
+    pyzest_platform::normcase(name).starts_with("test")
 }
 
 /// The hook runtime's non-initial conftests, each after the index of the first target the walk
@@ -2667,8 +2648,7 @@ fn matches_python_files(path: &Path, config: &ResolvedConfig) -> bool {
 /// the pattern is subsumed by [`matches_file_pattern`], whose `fnmatch` applies
 /// `os.path.normcase` — which on Windows already rewrites `/` to `\` in both operands.
 fn fnmatch_ex(pattern: &str, path: &Path) -> bool {
-    let has_separator =
-        pattern.contains(std::path::MAIN_SEPARATOR) || (cfg!(windows) && pattern.contains('/'));
+    let has_separator = pattern.contains(std::path::is_separator);
 
     if !has_separator {
         let name = path
@@ -2719,10 +2699,7 @@ fn fnmatch_ex(pattern: &str, path: &Path) -> bool {
 /// `a_single_leading_separator_pattern_follows_the_312_isabs_rule`, and flagged for the
 /// final review as the module's one known pytest divergence.
 fn is_absolute_pattern(pattern: &str) -> bool {
-    if cfg!(windows) && (pattern.starts_with('/') || pattern.starts_with('\\')) {
-        return true;
-    }
-    Path::new(pattern).is_absolute()
+    Path::new(pattern).has_root()
 }
 
 // ---------------------------------------------------------------------------
@@ -3063,143 +3040,7 @@ pub(crate) fn cut_slices(costs: &[u64], classes: &[Option<&str>], count: usize) 
 // The pool
 // ---------------------------------------------------------------------------
 
-/// A Windows job object holding exactly one worker, configured to kill everything in it
-/// when the last handle closes.
-///
-/// **This is the whole process-tree lifetime story, and it fixes two separate leaks.**
-///
-/// * `Child::kill` terminates the worker and *only* the worker. A test that started a
-///   server, a reloader or a helper interpreter leaves that grandchild running: the Phase
-///   4b profile found four of werkzeug's `live_apps/run.py` reloaders alive eleven hours
-///   after the sweep that started them, burning ~0.2 cores apiece and quietly poisoning
-///   every subsequent measurement. Closing a job with `KILL_ON_JOB_CLOSE` terminates every
-///   process in it, and a process added to a job cannot escape it — the grandchildren are
-///   in the job because their parent was.
-/// * A killed, crashed or `Ctrl-C`'d orchestrator never runs [`Worker::drop`] at all. The
-///   OS closes its handles regardless, so the job closes, so the pool dies with it. That
-///   is issue #140, and it is a property of the handle rather than of any cleanup code
-///   this crate could be trusted to reach.
-///
-/// Failure to create or assign is **not** fatal: the job is a containment improvement over
-/// `kill`, not a prerequisite for running tests, and an environment that refuses it (an
-/// outer job that forbids nesting, a sandbox) must still be able to run a suite.
-#[cfg(windows)]
-pub(crate) struct JobObject(std::os::windows::io::RawHandle);
-
-/// Every open worker job's handle, so [`terminate_workers`] can end the pool from the thread
-/// that waits on it: a worker stuck in a long C call never sees its own Ctrl-C.  A handle is
-/// added by [`JobObject::adopt`] and removed by [`JobObject::close`] *under the lock, before
-/// it is closed*, so nothing here is ever a closed (or reused) handle.
-#[cfg(windows)]
-static LIVE_JOBS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
-
-/// End every worker and everything it started, now: the run's answer to a Ctrl-C the workers
-/// did not act on.  Each worker thread then reads EOF and ends as it would for a dead worker.
-#[cfg(windows)]
-pub(crate) fn terminate_workers() {
-    use windows_sys::Win32::System::JobObjects::TerminateJobObject;
-    let jobs = LIVE_JOBS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    for &job in jobs.iter() {
-        // SAFETY: the handle is open while it is in `LIVE_JOBS` (see the static's docs), and
-        // the lock is held for the call.
-        unsafe {
-            TerminateJobObject(job as _, 2);
-        }
-    }
-}
-
-/// The stand-in elsewhere, as for [`JobObject`]: a terminal's Ctrl-\ ends the whole group.
-#[cfg(not(windows))]
-pub(crate) fn terminate_workers() {}
-
-/// SAFETY: a Win32 `HANDLE` is a process-wide token, not a thread-affine resource, and
-/// this one is owned exclusively by the [`Worker`] that holds it — which `execute` moves
-/// into a scoped thread.  Only `Send` is claimed: the handle is never shared by reference.
-#[cfg(windows)]
-unsafe impl Send for JobObject {}
-
-#[cfg(windows)]
-impl JobObject {
-    /// Put `child` in a fresh kill-on-close job. `None` if the OS refused at any step, in
-    /// which case the worker is reaped the old way and nothing else changes.
-    pub(crate) fn adopt(child: &Child) -> Option<Self> {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::System::JobObjects::{
-            AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-            SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        };
-
-        // SAFETY: every call below is a documented Win32 entry point given a handle this
-        // function owns (or, for `child`, one that outlives the call). The
-        // `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` passed to `SetInformationJobObject` is
-        // zeroed and sized by `size_of`, which is exactly the contract that API states.
-        unsafe {
-            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
-            if job.is_null() {
-                return None;
-            }
-            let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
-            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            let set = SetInformationJobObject(
-                job,
-                JobObjectExtendedLimitInformation,
-                std::ptr::from_mut(&mut limits).cast(),
-                u32::try_from(std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
-                    .unwrap_or(0),
-            );
-            // Without the limit the job would be an inert grouping that kills nothing, so
-            // it is not worth keeping: drop back to plain `kill` rather than pretend.
-            if set == 0 || AssignProcessToJobObject(job, child.as_raw_handle() as _) == 0 {
-                windows_sys::Win32::Foundation::CloseHandle(job);
-                return None;
-            }
-            LIVE_JOBS
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(job as usize);
-            Some(Self(job as _))
-        }
-    }
-
-    /// Close the handle, which is what terminates the job's processes.
-    pub(crate) fn close(&mut self) {
-        if !self.0.is_null() {
-            let mut live = LIVE_JOBS
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            live.retain(|&job| job != self.0 as usize);
-            // SAFETY: the handle came from `CreateJobObjectW` above, is owned here, and is
-            // nulled immediately so it can never be closed twice. It left `LIVE_JOBS` above,
-            // under the lock still held, so `terminate_workers` cannot be using it.
-            unsafe {
-                windows_sys::Win32::Foundation::CloseHandle(self.0 as _);
-            }
-            self.0 = std::ptr::null_mut();
-        }
-    }
-}
-
-/// A stand-in on every other platform, so the call sites need no `cfg`.
-///
-/// Not an oversight and not a TODO: rustest's process-tree problem is a Windows one.
-/// `Child::kill` is a `SIGKILL` to a process group leader nowhere, but the harness and the
-/// conformance corpus that exposed both leaks run on Windows, and inventing a
-/// `PR_SET_PDEATHSIG`/`setsid` design with no failing case to test it against would be
-/// speculative plumbing.
-#[cfg(not(windows))]
-pub(crate) struct JobObject;
-
-#[cfg(not(windows))]
-impl JobObject {
-    pub(crate) fn adopt(_child: &Child) -> Option<Self> {
-        None
-    }
-
-    pub(crate) fn close(&mut self) {}
-}
+pub(crate) use pyzest_platform::{terminate_workers, JobObject};
 
 /// One worker process and its pipes.
 pub(crate) struct Worker {
@@ -4520,11 +4361,7 @@ mod tests {
     /// rather than on a bare digit keeps the exit-status assertions from passing by
     /// coincidence — a temp path or a pid can contain any digit.
     fn exit_status_phrase(code: i32) -> String {
-        if cfg!(windows) {
-            format!("exit code: {code}")
-        } else {
-            format!("exit status: {code}")
-        }
+        format!("{}: {code}", pyzest_platform::EXIT_LABEL)
     }
 
     fn write_file(path: &Path, content: &str) {
@@ -4739,11 +4576,8 @@ mod tests {
     /// absolute-path/relative-pattern rewrite.
     #[test]
     fn fnmatch_ex_matches_pytests_two_branches() {
-        let root = if cfg!(windows) {
-            Path::new(r"C:\repo\tests\data\test_a.py")
-        } else {
-            Path::new("/repo/tests/data/test_a.py")
-        };
+        let test_file = Path::new(pyzest_platform::TEST_ROOT).join("tests/data/test_a.py");
+        let root = test_file.as_path();
 
         assert!(fnmatch_ex("test_*.py", root), "basename branch");
         assert!(!fnmatch_ex("check_*.py", root), "basename branch, no match");
@@ -4759,29 +4593,30 @@ mod tests {
         assert!(!fnmatch_ex("data", root));
     }
 
-    /// Pins the deliberate version choice in [`is_absolute_pattern`] — 3.12's `ntpath.isabs`
-    /// rule, where a single leading separator means *absolute* — at the one input that can
-    /// actually tell the two rules apart.
-    ///
-    /// On a drive path they agree by accident (see that function's docs: the 3.13+ rule
-    /// anchors the pattern into a **doubled** separator, which no drive path contains), so
-    /// asserting there would pin nothing — verified: that form of this test survived the
-    /// "use the 3.13+ rule" mutation.  A UNC path carries a doubled separator at position 0,
-    /// so a pattern whose first segment is the server name is where the rules diverge: the
-    /// 3.13+ rule anchors `\srv\share\*.py` to `*\\srv\share\*.py` and matches; ours treats
-    /// it as an absolute pattern and does not.
-    #[cfg(windows)]
-    #[test]
-    fn a_single_leading_separator_pattern_follows_the_312_isabs_rule() {
-        let unc = Path::new(r"\\srv\share\test_a.py");
+    pyzest_platform::win_test! {
+        /// Pins the deliberate version choice in [`is_absolute_pattern`] — 3.12's `ntpath.isabs`
+        /// rule, where a single leading separator means *absolute* — at the one input that can
+        /// actually tell the two rules apart.
+        ///
+        /// On a drive path they agree by accident (see that function's docs: the 3.13+ rule
+        /// anchors the pattern into a **doubled** separator, which no drive path contains), so
+        /// asserting there would pin nothing — verified: that form of this test survived the
+        /// "use the 3.13+ rule" mutation.  A UNC path carries a doubled separator at position 0,
+        /// so a pattern whose first segment is the server name is where the rules diverge: the
+        /// 3.13+ rule anchors `\srv\share\*.py` to `*\\srv\share\*.py` and matches; ours treats
+        /// it as an absolute pattern and does not.
+        #[test]
+        fn a_single_leading_separator_pattern_follows_the_312_isabs_rule() {
+            let unc = Path::new(r"\\srv\share\test_a.py");
 
-        assert!(
-            !fnmatch_ex(r"\srv\share\*.py", unc),
-            "one leading separator is an absolute pattern on the 3.12 floor: no anchoring"
-        );
-        // Control: the same pattern without that separator is relative, gets anchored, and
-        // does match — so the assertion above turns on the leading separator alone.
-        assert!(fnmatch_ex(r"srv\share\*.py", unc));
+            assert!(
+                !fnmatch_ex(r"\srv\share\*.py", unc),
+                "one leading separator is an absolute pattern on the 3.12 floor: no anchoring"
+            );
+            // Control: the same pattern without that separator is relative, gets anchored, and
+            // does match — so the assertion above turns on the leading separator alone.
+            assert!(fnmatch_ex(r"srv\share\*.py", unc));
+        }
     }
 
     /// An explicitly named file is an *initial path*, and pytest skips the `python_files`
@@ -6126,81 +5961,82 @@ assert True
         assert!(manifest.tests.is_empty() && manifest.errors.is_empty());
     }
 
-    /// A process a *test* started dies when the worker that ran the test is reaped.
-    ///
-    /// The leak this pins is not hypothetical: the Phase 4b profile found four werkzeug
-    /// `live_apps/run.py` reloaders still spinning eleven hours after the sweep that
-    /// started them, and four more appeared during Task 2 itself.  `Child::kill` cannot
-    /// see them — they are the worker's children, not the orchestrator's — so only the job
-    /// object closes this.
-    ///
-    /// The grandchild appends a byte every 20 ms.  After collection returns (every worker
-    /// dropped), the file stops growing iff it is dead; a live one would add ~50 bytes a
-    /// second.  Both windows are 1 s, i.e. ~50x the heartbeat, so the assertion does not
-    /// depend on scheduler luck — and the "it was really running" half is asserted too, so
-    /// a grandchild that never started could not pass this by staying at zero.
-    #[cfg(windows)]
-    #[test]
-    fn a_reaped_worker_takes_its_grandchildren_with_it() {
-        let tmp = tree(&[("test_a.py", &module("a"))]);
-        let beat = TempDir::new().unwrap();
-        let beat_path = to_posix(&beat.path().join("heartbeat"));
-        let gc_path = beat.path().join("grandchild.py");
-        fs::write(
-            &gc_path,
-            "import sys, time\n\
-             beat = open(sys.argv[1], 'ab', buffering=0)\n\
-             while True:\n\
-             \x20   beat.write(b'.')\n\
-             \x20   time.sleep(0.02)\n",
-        )
-        .unwrap();
-        // `close_fds=False` is the *hostile* setting on purpose: the grandchild inherits
-        // whatever it can, exactly as a real test's `subprocess.Popen` would.  The worker
-        // refuses to answer `init` until the heartbeat is ticking, so "it was alive during
-        // the run" is established by the run itself rather than by a sleep.
-        let script = format!(
-            "import json, os, subprocess, sys, time\n\
-             child = subprocess.Popen([sys.executable, r'{gc}', r'{beat}'], close_fds=False)\n\
-             deadline = time.monotonic() + 30.0\n\
-             while not os.path.exists(r'{beat}') or os.path.getsize(r'{beat}') == 0:\n\
-             \x20   if time.monotonic() > deadline:\n\
-             \x20       sys.exit('the grandchild never started')\n\
-             \x20   time.sleep(0.01)\n\
-             while True:\n\
-             \x20   line = sys.stdin.readline()\n\
-             \x20   if not line:\n\
-             \x20       break\n\
-             \x20   message = json.loads(line)\n\
-             \x20   if message['op'] == 'init':\n\
-             \x20       {READY}\n\
-             \x20   elif message['op'] == 'collect_file':\n\
-             \x20       sys.stdout.write(json.dumps({{'op': 'collected', 'path': message['path']}}) + chr(10))\n\
-             \x20   else:\n\
-             \x20       sys.stdout.write('{{\"op\":\"bye\"}}' + chr(10))\n\
-             \x20       sys.stdout.flush()\n\
-             \x20       break\n\
-             \x20   sys.stdout.flush()\n",
-            gc = to_posix(&gc_path),
-            beat = beat_path
-        );
+    pyzest_platform::win_test! {
+        /// A process a *test* started dies when the worker that ran the test is reaped.
+        ///
+        /// The leak this pins is not hypothetical: the Phase 4b profile found four werkzeug
+        /// `live_apps/run.py` reloaders still spinning eleven hours after the sweep that
+        /// started them, and four more appeared during Task 2 itself.  `Child::kill` cannot
+        /// see them — they are the worker's children, not the orchestrator's — so only the job
+        /// object closes this.
+        ///
+        /// The grandchild appends a byte every 20 ms.  After collection returns (every worker
+        /// dropped), the file stops growing iff it is dead; a live one would add ~50 bytes a
+        /// second.  Both windows are 1 s, i.e. ~50x the heartbeat, so the assertion does not
+        /// depend on scheduler luck — and the "it was really running" half is asserted too, so
+        /// a grandchild that never started could not pass this by staying at zero.
+        #[test]
+        fn a_reaped_worker_takes_its_grandchildren_with_it() {
+            let tmp = tree(&[("test_a.py", &module("a"))]);
+            let beat = TempDir::new().unwrap();
+            let beat_path = to_posix(&beat.path().join("heartbeat"));
+            let gc_path = beat.path().join("grandchild.py");
+            fs::write(
+                &gc_path,
+                "import sys, time\n\
+                 beat = open(sys.argv[1], 'ab', buffering=0)\n\
+                 while True:\n\
+                 \x20   beat.write(b'.')\n\
+                 \x20   time.sleep(0.02)\n",
+            )
+            .unwrap();
+            // `close_fds=False` is the *hostile* setting on purpose: the grandchild inherits
+            // whatever it can, exactly as a real test's `subprocess.Popen` would.  The worker
+            // refuses to answer `init` until the heartbeat is ticking, so "it was alive during
+            // the run" is established by the run itself rather than by a sleep.
+            let script = format!(
+                "import json, os, subprocess, sys, time\n\
+                 child = subprocess.Popen([sys.executable, r'{gc}', r'{beat}'], close_fds=False)\n\
+                 deadline = time.monotonic() + 30.0\n\
+                 while not os.path.exists(r'{beat}') or os.path.getsize(r'{beat}') == 0:\n\
+                 \x20   if time.monotonic() > deadline:\n\
+                 \x20       sys.exit('the grandchild never started')\n\
+                 \x20   time.sleep(0.01)\n\
+                 while True:\n\
+                 \x20   line = sys.stdin.readline()\n\
+                 \x20   if not line:\n\
+                 \x20       break\n\
+                 \x20   message = json.loads(line)\n\
+                 \x20   if message['op'] == 'init':\n\
+                 \x20       {READY}\n\
+                 \x20   elif message['op'] == 'collect_file':\n\
+                 \x20       sys.stdout.write(json.dumps({{'op': 'collected', 'path': message['path']}}) + chr(10))\n\
+                 \x20   else:\n\
+                 \x20       sys.stdout.write('{{\"op\":\"bye\"}}' + chr(10))\n\
+                 \x20       sys.stdout.flush()\n\
+                 \x20       break\n\
+                 \x20   sys.stdout.flush()\n",
+                gc = to_posix(&gc_path),
+                beat = beat_path
+            );
 
-        let manifest = collect_default(tmp.path(), &[], &scripted_worker(&script), 1).unwrap();
-        assert!(manifest.errors.is_empty(), "{:?}", manifest.errors);
+            let manifest = collect_default(tmp.path(), &[], &scripted_worker(&script), 1).unwrap();
+            assert!(manifest.errors.is_empty(), "{:?}", manifest.errors);
 
-        let size = || fs::metadata(beat.path().join("heartbeat")).map_or(0, |meta| meta.len());
-        std::thread::sleep(std::time::Duration::from_millis(1000));
-        let settled = size();
-        assert!(
-            settled > 0,
-            "the grandchild never ran, so nothing was proved"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(1000));
-        assert_eq!(
-            settled,
-            size(),
-            "the grandchild outlived the worker that spawned it"
-        );
+            let size = || fs::metadata(beat.path().join("heartbeat")).map_or(0, |meta| meta.len());
+            std::thread::sleep(std::time::Duration::from_millis(1000));
+            let settled = size();
+            assert!(
+                settled > 0,
+                "the grandchild never ran, so nothing was proved"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1000));
+            assert_eq!(
+                settled,
+                size(),
+                "the grandchild outlived the worker that spawned it"
+            );
+        }
     }
 
     /// Nothing to collect means no process is spawned at all — asserted with a launcher
@@ -7318,22 +7154,23 @@ assert True
         );
     }
 
-    /// pytest's `anchor.glob("test*")` is case-insensitive on Windows: `TestSuite/conftest.py`
-    /// is initial there, so its `pytest_sessionstart` runs (review p31).
-    #[cfg(windows)]
-    #[test]
-    fn a_capitalised_test_directory_is_initial_on_windows() {
-        let tmp = tree(&[
-            (
-                "TestSuite/conftest.py",
-                "def pytest_sessionstart(session):\n    pass\n",
-            ),
-            ("TestSuite/test_s.py", &module("s")),
-        ]);
-        assert_eq!(
-            conftest_paths(tmp.path(), &[]),
-            vec![("TestSuite/conftest.py".to_string(), true)]
-        );
+    pyzest_platform::win_test! {
+        /// pytest's `anchor.glob("test*")` is case-insensitive on Windows: `TestSuite/conftest.py`
+        /// is initial there, so its `pytest_sessionstart` runs (review p31).
+        #[test]
+        fn a_capitalised_test_directory_is_initial_on_windows() {
+            let tmp = tree(&[
+                (
+                    "TestSuite/conftest.py",
+                    "def pytest_sessionstart(session):\n    pass\n",
+                ),
+                ("TestSuite/test_s.py", &module("s")),
+            ]);
+            assert_eq!(
+                conftest_paths(tmp.path(), &[]),
+                vec![("TestSuite/conftest.py".to_string(), true)]
+            );
+        }
     }
 
     /// No conftest mentions `pytest_`: no hook runtime, and only the initial conftests are

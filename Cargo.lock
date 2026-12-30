@@ -526,6 +526,9 @@ dependencies = [
 [[package]]
 name = "pyzest-platform"
 version = "0.1.0"
+dependencies = [
+ "windows-sys",
+]
 
 [[package]]
 name = "quote"
@@ -698,6 +701,7 @@ version = "1.1.4"
 dependencies = [
  "blake3",
  "pyo3",
+ "pyzest-platform",
  "rayon",
  "ruff_python_ast",
  "ruff_python_parser",
@@ -705,7 +709,6 @@ dependencies = [
  "serde_json",
  "tempfile",
  "toml",
- "windows-sys",
 ]
 
 [[package]]
