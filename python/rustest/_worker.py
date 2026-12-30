@@ -694,7 +694,7 @@ def _resolve_package_path(path: Path) -> Path | None:
     whose name could never appear in a dotted module name.
     """
     result: Path | None = None
-    for parent in (path, *path.parents):
+    for parent in itertools.chain((path,), path.parents):
         if parent in _package_dirs:
             is_package = _package_dirs[parent]
         else:
@@ -799,6 +799,8 @@ def _import_mismatch_message(module_name: str, module_file: object, path: Path) 
 
 def _is_same_file(first: str, second: str) -> bool:
     """Port of `_pytest/pathlib.py::_is_same` (the Windows branch, which is a superset)."""
+    if type(first) is str and type(second) is str and first == second:
+        return True
     if Path(first) == Path(second):
         return True
     try:
@@ -4643,7 +4645,9 @@ def conftest_registry(path: Path, rootdir: Path) -> FixtureRegistry:
     return registry
 
 
-def build_registry(path: Path, rootdir: Path) -> tuple[types.ModuleType, FixtureRegistry]:
+def build_registry(
+    path: Path, rootdir: Path, *, rel_path: str | None = None
+) -> tuple[types.ModuleType, FixtureRegistry]:
     """Import one test file with its conftest chain and assemble its fixture registry.
 
     **The single entry point :func:`collect_file` uses**, so the path the tests exercise is
@@ -4676,7 +4680,7 @@ def build_registry(path: Path, rootdir: Path) -> tuple[types.ModuleType, Fixture
     # (l. 556). Autouse order is registration order, so the reverse makes `setup_function`
     # run *after* a user's autouse fixture. Measured: pytest
     # `['setup_function', 'fixture']`, rustest `['fixture', 'setup_function']`.
-    module_baseid = _relative_posix(path, rootdir)
+    module_baseid = _relative_posix(path, rootdir) if rel_path is None else rel_path
     for kind in ("module", "function"):
         for fixturedef in _xunit_fixturedefs(module, module_baseid, kind=kind):
             registry.register(fixturedef)
@@ -5669,6 +5673,8 @@ def collect_module(
     registry: FixtureRegistry | None = None,
     asyncio_config: AsyncioConfig = _DEFAULT_ASYNCIO,
     block_segment: str | None = None,
+    *,
+    rel_path: str | None = None,
 ) -> tuple[list[CollectedTestDict], list[ExecutionPlan]]:
     """Enumerate *module* into ``CollectedTest`` dicts **and** their execution plans.
 
@@ -5706,6 +5712,8 @@ def collect_module(
     if _safe_getattr(module, "__test__", True) is False:
         return [], []
 
+    if rel_path is None:
+        rel_path = _relative_posix(path, rootdir)
     if registry is None:
         registry = FixtureRegistry()
         _register_builtin_fixtures(registry)
@@ -5714,16 +5722,15 @@ def collect_module(
         # `_register_setup_function_fixture` (l. 554-555) and only then `parsefactories`
         # (l. 556). Autouse order is registration order, so the reverse would make
         # `setup_function` run *after* a user's autouse fixture.
-        module_baseid = _relative_posix(path, rootdir)
         for kind in ("module", "function"):
-            for fixturedef in _xunit_fixturedefs(module, module_baseid, kind=kind):
+            for fixturedef in _xunit_fixturedefs(module, rel_path, kind=kind):
                 registry.register(fixturedef)
-        registry.parse_factories(module, module_baseid)
+        registry.parse_factories(module, rel_path)
 
     context = _CollectContext(
         module=module,
         path=path,
-        rel_path=_relative_posix(path, rootdir),
+        rel_path=rel_path,
         naming=naming,
         plans=[],
         asyncio=asyncio_config,
@@ -9157,9 +9164,17 @@ def collect_file(path: str, assert_key: str | None = None) -> CollectedResponse:
                     state.asyncio,
                 )
             else:
-                module, registry = build_registry(file_path, state.rootdir)
+                # Fixture base IDs and test IDs use the same lexical path.
+                rel_path = _relative_posix(file_path, state.rootdir)
+                module, registry = build_registry(file_path, state.rootdir, rel_path=rel_path)
                 tests, plans = collect_module(
-                    module, file_path, state.rootdir, state.naming, registry, state.asyncio
+                    module,
+                    file_path,
+                    state.rootdir,
+                    state.naming,
+                    registry,
+                    state.asyncio,
+                    rel_path=rel_path,
                 )
         # Dispatch keys are final node IDs. Distinct parameter combinations
         # can join to the same name, silently overwriting a failing plan.

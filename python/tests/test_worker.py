@@ -2222,3 +2222,43 @@ def test_queued_exceptions_still_fail_in_phase_order() -> None:
         with pytest.raises(PytestUnraisableExceptionWarning, match="unraisable"):
             _worker.collect_unraisable_exceptions()
         _worker.collect_unraisable_exceptions()
+
+
+def test_collect_file_computes_module_path_once(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from rustest import _worker
+
+    path = write(tmp_path / "nested" / "test_once.py", "def test_x(): pass\n")
+    _ = handle_init(_init(tmp_path))
+    with (
+        isolated_import_state(),
+        patch.object(_worker, "_relative_posix", wraps=_worker._relative_posix) as relative,
+    ):
+        response = collect_file(path.as_posix())
+    assert ids_of(response["tests"]) == ["nested/test_once.py::test_x"]
+    relative.assert_called_once_with(path, tmp_path)
+
+
+def test_package_walk_stops_at_first_nonpackage(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from rustest import _worker
+
+    path = write(tmp_path / "test_short.py", "")
+
+    def parents(_: Path) -> Generator[Path]:
+        yield tmp_path
+        raise AssertionError("walked beyond the first non-package")
+
+    with patch.object(Path, "parents", property(parents)):
+        assert _worker._resolve_package_path(path) is None
+
+
+def test_identical_import_paths_avoid_path_construction() -> None:
+    from unittest.mock import patch
+
+    from rustest import _worker
+
+    with patch.object(_worker, "Path", side_effect=AssertionError("constructed Path")):
+        assert _worker._is_same_file("test_x.py", "test_x.py")
