@@ -1263,34 +1263,44 @@ fn ascii_escaped(text: &str) -> String {
 /// appearing only when the id already ends in a digit.  The `while new_id in set(resolved)`
 /// probe is ported with it: without it a suffixed id can collide with an id already present.
 fn unique_parameterset_ids(ids: Vec<String>) -> Vec<String> {
-    let distinct: HashSet<&String> = ids.iter().collect();
-    if distinct.len() == ids.len() {
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for id in &ids {
+        *counts.entry(id).or_default() += 1;
+    }
+    if counts.len() == ids.len() {
         return ids;
     }
-
-    let mut counts: HashMap<&String, usize> = HashMap::new();
-    for id in &ids {
-        *counts.entry(id).or_insert(0) += 1;
-    }
-    let mut suffixes: HashMap<String, usize> = HashMap::new();
-    let mut resolved = ids.clone();
-    for (index, value) in ids.iter().enumerate() {
-        if counts.get(value).copied().unwrap_or(0) <= 1 {
+    // Missing originals and newly allocated suffixes change the occupied
+    // names as we go. A name can be reused after its last occurrence moves.
+    let mut generated = HashSet::new();
+    let mut suffixes: HashMap<&str, usize> = HashMap::new();
+    let mut resolved = Vec::with_capacity(ids.len());
+    for value in &ids {
+        let remaining = counts
+            .get_mut(value.as_str())
+            .expect("counted every input ID");
+        if *remaining == 1 && !suffixes.contains_key(value.as_str()) {
+            resolved.push(value.clone());
             continue;
+        }
+        *remaining -= 1;
+        if *remaining == 0 {
+            counts.remove(value.as_str());
         }
         let separator = if value.chars().last().is_some_and(|c| c.is_ascii_digit()) {
             "_"
         } else {
             ""
         };
-        let counter = suffixes.entry(value.clone()).or_insert(0);
-        let mut candidate = format!("{value}{separator}{counter}");
-        while resolved.iter().any(|existing| existing == &candidate) {
+        let counter = suffixes.entry(value).or_default();
+        loop {
+            let candidate = format!("{value}{separator}{counter}");
             *counter += 1;
-            candidate = format!("{value}{separator}{counter}");
+            if !counts.contains_key(candidate.as_str()) && generated.insert(candidate.clone()) {
+                resolved.push(candidate);
+                break;
+            }
         }
-        resolved[index] = candidate;
-        *suffixes.get_mut(value).unwrap() += 1;
     }
     resolved
 }
@@ -3772,6 +3782,11 @@ class TestBox:
         let unique = |raw: &[&str]| {
             unique_parameterset_ids(raw.iter().map(|id| (*id).to_string()).collect::<Vec<_>>())
         };
+        assert_eq!(
+            unique(&["a0", "a0", "a", "a"]),
+            ["a0_0", "a0_1", "a0", "a1"]
+        );
+        assert_eq!(unique(&["", "", "0"]), ["1", "2", "0"]);
         assert_eq!(unique(&["a", "b"]), ["a", "b"]);
         assert_eq!(unique(&["1", "1"]), ["1_0", "1_1"]);
         assert_eq!(unique(&["a", "a", "a"]), ["a0", "a1", "a2"]);
