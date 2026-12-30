@@ -262,7 +262,11 @@ def main(argv: list[str]) -> int:
     )
     if probe.returncode != 0:
         print("==> building the rustest extension")
-        subprocess.run(["uv", "run", "maturin", "develop"], check=True, cwd=ROOT)
+        subprocess.run(
+            ["uv", "run", "--no-sync", "soldr", "maturin", "develop", "--locked"],
+            check=True,
+            cwd=ROOT,
+        )
 
     for scene in scenes:
         print(f"==> recording {scene['name']}")

@@ -12,7 +12,9 @@ runs:
         build-cache: true
         cargo-registry-cache: false
         cook-delta: false
-        solo-toolchain-cache: true
+        # Lint restores this same nightly with rustc-dev via the Dylint cache.
+        # Overlaying the base rustup manifest loses ownership of rustc-src (#77).
+        solo-toolchain-cache: ${{ github.job != 'lint' }}
         prebuild-deps: none
         dylint: ${{ github.job == 'lint' }}
         dylint-cache: ${{ github.job == 'lint' }}

@@ -25,8 +25,6 @@ jobs:
     permissions:
       contents: read
     env:
-      CARGO_BUILD_JOBS: "2"
-      RAYON_NUM_THREADS: "2"
       # The PyO3 cdylib uses full LTO. Forge cannot merge dependencies without Forge IR.
       SOLDR_CODEGEN_BACKEND: llvm
       SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS: "300"
@@ -61,7 +59,7 @@ jobs:
       - name: Run conformance harness unit tests
         env:
           PYTHONPATH: ${{ github.workspace }}/launcher/src
-        run: uv run --no-sync python -m pyzest -n 2 conformance/tests -v
+        run: uv run --no-sync python -m pyzest conformance/tests -v
 
       # THERE WERE THREE. The first gate ran a real pytest against the v1 engine end to
       # end, graded against conformance/waivers.toml. v1 was deleted in Phase 4 Task 2 and

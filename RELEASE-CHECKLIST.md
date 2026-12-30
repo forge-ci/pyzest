@@ -106,7 +106,7 @@ file. Each of these was deleted on purpose.
 
 | Path | Why the deletion wins |
 |---|---|
-| `src/cache.rs`, `src/discovery.rs`, `src/execution.rs`, `src/model.rs`, `src/model_tests.rs`, `src/output/event_stream.rs`, `src/output/spinner_display.rs`, `src/python_support.rs` | The **v1 Rust engine**, deleted in `36113ba`. `main`'s 0.17.0 fixes edited these files; every one of those fixes is either moot under v2 or ported (§4). Restoring any of them puts ~15,000 lines of unreachable, untested engine back and re-breaks `cargo test`. |
+| `src/cache.rs`, `src/discovery.rs`, `src/execution.rs`, `src/model.rs`, `src/model_tests.rs`, `src/output/event_stream.rs`, `src/output/spinner_display.rs`, `src/python_support.rs` | The **v1 Rust engine**, deleted in `36113ba`. `main`'s 0.17.0 fixes edited these files; every one of those fixes is either moot under v2 or ported (§4). Restoring any of them puts ~15,000 lines of unreachable, untested engine back and re-breaks `soldr cargo test`. |
 | `python/rustest/renderers/__init__.py` | The v1 renderer package, deleted in `eed8df4`. `main`'s `--llm` lived here as a regex-based traceback re-parser; the port lives in `python/rustest/_llm.py` and reads the structured report instead. |
 | `python/tests/test_core.py` | Tested the v1 `run()` and its `RunReport` return type, neither of which exists. |
 | `docs/index.md`, `docs/migration-guide.md`, `docs/advanced/pytest-compat.md`, `docs/from-pytest/comparison.md`, `docs/from-pytest/limitations.md` | The docs tree moved to `user_guide/` (`beba06d`) and these five are either migrated under a new name or dropped as duplicates. `main`'s edits to them are `#126`'s doc-accuracy pass, whose portable half is already applied (§4). |
@@ -135,7 +135,7 @@ git rm -r --ignore-unmatch \
 |---|---|
 | `pyproject.toml` | Ours, **except the `version =` line** — see §2. Ours has the `[dependency-groups] docs` block, the `numpy` dev dependency and the bounded `ruff`; `main`'s has `0.18.0` and the `[dependency-groups]` migration listed as deferred item 6 in §4. |
 | `CHANGELOG.md` | Ours. **Then hand-add** `## [0.17.0]` and `## [0.18.0]` sections from `main`'s file *below* `[Unreleased]`, so the published history keeps those releases. Our `[Unreleased]` already carries a "Reconciliation with 0.17.0 and 0.18.0" section explaining why the code did not come across; without `main`'s two version sections the tags would have no changelog entry at all. |
-| `Cargo.lock`, `uv.lock` | Do not hand-merge. Take ours, then regenerate: `cargo build` and `uv lock`. |
+| `Cargo.lock`, `uv.lock` | Do not hand-merge. Take ours, then regenerate: `soldr cargo build` and `uv lock`. |
 | `src/lib.rs`, `python/rustest/cli.py`, `python/rustest/core.py`, `python/rustest/compat/pytest.py`, `python/rustest/decorators.py`, `python/rustest/rust.pyi`, `python/tests/test_cli.py`, `tests/conftest.py`, `tests/test_indirect_parametrization.py`, `tests/test_parallel_async.py`, `README.md`, `user_guide/changelog.md`, `user_guide/cli.md`, `user_guide/comparison.md` | **Ours**, unconditionally. Each of `main`'s hunks in these files is accounted for in §4 as moot or ported. |
 
 > **`user_guide/changelog.md` must end byte-identical to `CHANGELOG.md`.** After resolving,
@@ -196,25 +196,25 @@ Run in order. Nothing here has side effects beyond the working tree.
       cpython-3.14.2` fixed it — the uv-managed interpreter was missing
       `libcrypto-3-x64.dll`, so `import ssl` failed, so `python -mvirtualenv` failed, so no
       hook environment could bootstrap and every commit in the previous two waves used
-      `--no-verify`. **`uv run pre-commit run --all-files` is now fully green**, and every
+      `--no-verify`. **`uv run --no-sync pre-commit run --all-files` is now fully green**, and every
       commit on the RC branch was made with the hooks running.
 
       One wrinkle worth knowing if it recurs: the reinstall first failed with
       `Access is denied` because two live processes were running out of that interpreter
       directory. Windows will not let uv replace it while anything holds it open — stop
       those first.
-- [ ] `uv sync --all-extras && uv run maturin develop`
-- [ ] `cargo fmt --check` · `cargo clippy --lib -- -D warnings`
-- [ ] `cargo test --no-default-features -- --test-threads=1` — the `--no-default-features`
+- [ ] `uv sync --all-extras --no-install-project && uv run --no-sync soldr maturin develop --locked`
+- [ ] `soldr cargo fmt --check` · `soldr cargo clippy --lib -- -D warnings`
+- [ ] `soldr cargo test -p rustest-core --no-default-features` — the `--no-default-features`
       half turns off `extension-module`, without which the test *executable* does not link
       on Linux. **On Windows, put the Python DLL directory on PATH
       first** or the binary exits `0xc0000135` before running anything. See `CLAUDE.md`.
-- [ ] `uv run python -m conformance --v2-collect` and `--v2-run`
-- [ ] `uv run pytest python/tests` · `uv run pytest conformance/tests`
-- [ ] `uv run pytest tests/ examples/tests/` · `uv run python -m rustest tests/ examples/tests/`
-- [ ] `uv run python -m rustest README.md user_guide/*.md`
-- [ ] `uv run ruff format --check python conformance` · `uv run ruff check python conformance`
-      · `uv run ty check`
+- [ ] `uv run --no-sync python -m conformance --collect` and `--run`
+- [ ] `uv run --no-sync pytest python/tests` · `uv run --no-sync pytest conformance/tests`
+- [ ] `uv run --no-sync pytest tests/ examples/tests/` · `uv run --no-sync python -m rustest tests/ examples/tests/`
+- [ ] `uv run --no-sync python -m rustest README.md user_guide/*.md`
+- [ ] `uv run --no-sync ruff format --check python conformance` · `uv run --no-sync ruff check python conformance`
+      · `uv run --no-sync ty check --extra-search-path launcher/src`
 - [ ] `poe docs-build` — needs only uv
 - [ ] Confirm `git merge-tree --write-tree origin/main HEAD` still reports the §1.2 set and
       nothing new.
@@ -273,7 +273,7 @@ premature if the release is aborted.
 | [#130](https://github.com/Apex-Engineers-Inc/rustest/issues/130) | `conftest.py` imported twice as two module objects | **Fixed** | `159ff4c` |
 | [#131](https://github.com/Apex-Engineers-Inc/rustest/issues/131) | `@pytest.mark.skipif` silently ignored | **Fixed** | `0a975de` |
 | [#132](https://github.com/Apex-Engineers-Inc/rustest/issues/132) | `publish.yml` never ships a 3.14 wheel | **Fixed** | `812b279` |
-| [#133](https://github.com/Apex-Engineers-Inc/rustest/issues/133) | CI never runs `cargo test`; 2 stale `model.rs` assertions fail | **Fixed** | `119a519` — and the two failing assertions went with the v1 engine (`36113ba`), so the suite is 397 tests fully green and could become a gate rather than a skip-list |
+| [#133](https://github.com/Apex-Engineers-Inc/rustest/issues/133) | CI never runs `soldr cargo test`; 2 stale `model.rs` assertions fail | **Fixed** | `119a519` — and the two failing assertions went with the v1 engine (`36113ba`), so the suite is 397 tests fully green and could become a gate rather than a skip-list |
 | [#134](https://github.com/Apex-Engineers-Inc/rustest/issues/134) | pre-commit pins ruff 0.8.4, dev extra installs 0.14.x | **Fixed** | `119a519` — hook `rev` and the `pyproject.toml` floor now pin the same version, with an upper bound so `uv lock --upgrade` cannot silently break the pairing |
 | [#135](https://github.com/Apex-Engineers-Inc/rustest/issues/135) | `MarkDecorator` mutates inherited marks in place | **Moot** — v1-only, and v1 is deleted. Close as obsolete, not "fixed": the bug never got a v1 patch. v2's mark-reading path was built not to repeat it (`3286bca`, "read once, never amplified"). | cite `36113ba` / `eed8df4` |
 | [#136](https://github.com/Apex-Engineers-Inc/rustest/issues/136) | Bare `@pytest.mark.skip` destroys the test body | **Fixed** | `344eab2` |
@@ -422,11 +422,11 @@ under Linux, or under the interpreter CI was really using.
 
 **Fixed on the RC:**
 
-- `cargo test` could never have linked on Linux. `extension-module` was an unconditional
+- `soldr cargo test` could never have linked on Linux. `extension-module` was an unconditional
   pyo3 feature, which leaves the CPython symbols undefined for a host interpreter — correct
   for the wheel, impossible for a test *executable*. Windows links `pythonXY.lib` regardless,
   which is why `CLAUDE.md`'s command passed locally forever. Now a default feature, with CI
-  running `cargo test --no-default-features`.
+  running `soldr cargo test --no-default-features`.
 - `cli.py`'s `_colorize` import could not type-check at the 3.12 floor, and could not be
   suppressed either — `reportUnnecessaryTypeIgnoreComment` is an error too, so an ignore
   fails wherever the bare import would have passed. Now a dynamic import.

@@ -2,7 +2,6 @@
 set -euo pipefail
 # Resolve every Rust operation through the same dated nightly.
 unset RUSTUP_TOOLCHAIN
-export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
 export SOLDR_CODEGEN_BACKEND=llvm
 export SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS=300
 bash ci/python-lint.sh

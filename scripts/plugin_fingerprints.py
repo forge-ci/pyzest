@@ -1,7 +1,7 @@
 """Print ``_fallback.CHECKED`` entries for pytest plugin wheels, once a release is checked.
 
     uv pip download --no-deps syrupy==7.1.0 -d wheels   # or: pip download --no-deps ...
-    uv run python scripts/plugin_fingerprints.py wheels/*.whl
+    uv run --no-sync python scripts/plugin_fingerprints.py wheels/*.whl
 
 Each wheel is read as data, never imported: its ``pytest11`` entry points and the
 fingerprint of each plugin's code (``_fallback.plugin_fingerprint``). Paste a line into

@@ -426,7 +426,7 @@ def assert_build_is_current(target: RealTarget) -> None:
     * **install vs. wheel** -- a wheel rebuilt but never reinstalled. The venv is asked for
       the file it would actually import, and that file is stat'd.
 
-    Refusal, not repair: rebuilding is per-ABI (`maturin build --release -i python3.14t` for
+    Refusal, not repair: rebuilding is per-ABI (`soldr maturin build --release -i python3.14t` for
     the free-threaded target) and reinstalling "the" wheel across targets is the foot-gun
     documented on :func:`_wheels_named_by`. The message names the wheel, the source file
     that outran it, and both timestamps, so the reader can tell a real staleness from a
@@ -442,7 +442,7 @@ def assert_build_is_current(target: RealTarget) -> None:
         if not wheel.exists():
             raise RuntimeError(
                 f"{target.name}: its [env] setup installs {wheel}, which does not exist. "
-                + "Build it (`uv run maturin build --release -o "
+                + "Build it (`uv run --no-sync soldr maturin build --release -o "
                 + f"{wheel.parent}`, with `-i` naming this target's ABI) and re-run with "
                 + "--real-rebuild-env."
             )
@@ -453,7 +453,7 @@ def assert_build_is_current(target: RealTarget) -> None:
                 + f"{_stamp(wheel_mtime)} but {source_path.relative_to(_REPO_ROOT).as_posix()} "
                 + f"changed {_stamp(newest_source)}. Grading this would measure the previous "
                 + "build and produce entirely plausible numbers about it. Rebuild "
-                + f"(`uv run maturin build --release -o {wheel.parent}`, `-i` naming this "
+                + f"(`uv run --no-sync soldr maturin build --release -o {wheel.parent}`, `-i` naming this "
                 + "target's ABI -- each target names its own on purpose) and re-run with "
                 + "--real-rebuild-env."
             )

@@ -5,8 +5,7 @@ user-facing surface is Python; the Rust core is a small crate in `src/engine/`.
 
 ## Prerequisites
 
-- **Rust**, via rustup: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`,
-  then `source $HOME/.cargo/env`.
+- **Soldr** for cached Rust builds on the pinned nightly.
 - **uv**: `curl -LsSf https://astral.sh/uv/install.sh | sh`. uv also manages the Python
   interpreter; any of 3.12 to 3.15 works (`uv python list`).
 - **A C compiler**, needed to compile Rust: `build-essential` on Ubuntu/Debian,
@@ -17,12 +16,12 @@ user-facing surface is Python; the Rust core is a small crate in `src/engine/`.
 ```bash
 git clone https://github.com/Apex-Engineers-Inc/rustest.git
 cd rustest
-uv sync --all-extras          # dependencies for testing, linting, type checking
-uv run maturin develop        # build src/ into the rustest.rust extension
-uv run pre-commit install     # one-time: run the checks on every commit
+uv sync --all-extras --no-install-project          # dependencies for testing, linting, type checking
+uv run --no-sync soldr maturin develop --locked        # build src/ into the rustest.rust extension
+uv run --no-sync pre-commit install     # one-time: run the checks on every commit
 ```
 
-Rerun `uv run maturin develop` (or `uv run poe dev`) after every change to `.rs` files; a
+Rerun `uv run --no-sync soldr maturin develop --locked` (or `uv run --no-sync poe dev`) after every change to `.rs` files; a
 stale extension is the usual cause of "passes locally, fails in CI". If Python reports
 "Cannot import name 'rust'", the extension is not built.
 
@@ -59,31 +58,35 @@ config_json = resolve_config(str(Path.cwd()), ["tests"])
 
 ## Tasks
 
-Prefix with `uv run` unless the virtual environment is activated. Defined under
+Prefix with `uv run --no-sync` unless the virtual environment is activated. Defined under
 `[tool.poe.tasks]` in `pyproject.toml`.
 
 | Command | What it does |
 |---|---|
-| `poe dev` | Rebuild the Rust extension (`maturin develop`) |
+| `poe dev` | Rebuild the Rust extension (`soldr maturin develop --locked`) |
 | `poe pytests` | Run `python/tests` under pytest |
 | `poe tests` | Run `tests/` and `examples/tests/` under rustest |
 | `poe lint` | `ruff check` over `python` and `conformance` |
 | `poe typecheck` | `ty check`, strict, over the whole repository |
-| `poe fmt` | `cargo fmt` |
-| `poe build` | `uv build` |
+| `poe fmt` | `soldr cargo fmt` |
+| `poe build` | `soldr maturin build --locked --release --sdist --out dist` |
 | `poe docs` | Build the docs site, serve it, rebuild on change |
 | `poe docs-build` | Build the docs site once |
+
+The release build checks manylinux2014 compatibility on Linux. For a local
+wheel on a newer system, use `poe build --compatibility linux`. Keep the
+compatibility check for distribution.
 
 ## Running the tests
 
 CI runs all of these; all must pass.
 
 ```bash
-uv run pytest python/tests -v                       # Python unit tests
-uv run pytest tests/ examples/tests/ -v             # integration, under pytest
-uv run python -m rustest tests/ examples/tests/ -v  # integration, under rustest
-uv run python -m rustest README.md user_guide/*.md  # every docs code block
-cargo test --no-default-features -- --test-threads=1
+uv run --no-sync pytest python/tests -v                       # Python unit tests
+uv run --no-sync pytest tests/ examples/tests/ -v             # integration, under pytest
+uv run --no-sync python -m rustest tests/ examples/tests/ -v  # integration, under rustest
+uv run --no-sync python -m rustest README.md user_guide/*.md  # every docs code block
+soldr cargo test -p rustest-core --no-default-features
 ```
 
 The integration suites run under both runners because agreement between them is what is
@@ -92,16 +95,11 @@ being tested. Markdown files must be named, not walked: a directory argument col
 
 ### Running the Rust tests
 
-Both flags are required:
-
-- `--no-default-features` turns off `extension-module`. Without it the test binary fails to
-  link on Linux (`undefined symbol: PyObject_GetAttr`). Windows links either way, so omitting
-  it appears to work locally and then breaks CI.
-- `--test-threads=1`, because the tests drive real Python worker pools and concurrent pools
-  produce spurious subprocess timeouts.
-
-On Linux you may also need `python3-dev`. To see output, add `--nocapture` after
-`--test-threads=1`; to run one test, put its name before the `--`.
+Keep `--no-default-features` to disable `extension-module` so the test
+binary links libpython on Linux. Run from the activated project environment
+so the embedded interpreter can locate its standard library. Linux may also
+need `python3-dev`. Leave parallelism automatic. To diagnose a worker timeout,
+pass a test name followed by `-- --nocapture`.
 
 ::: {.callout-warning title="Windows: the test binary needs the Python DLL directory on PATH"}
 Without it the binary exits `0xc0000135` (`STATUS_DLL_NOT_FOUND`) before running a
@@ -128,18 +126,20 @@ The pre-commit hooks run these; to run them by hand:
 
 ```bash
 # Rust
-cargo fmt
-cargo fmt --check
-cargo clippy --lib -- -D warnings
+soldr cargo fmt
+soldr cargo fmt --check
+soldr cargo clippy --lib -- -D warnings
 
 # Python
-uv run ruff format python
-uv run ruff format --check python
-uv run ruff check python
-uv run ty check
+uv run --no-sync ruff format python
+uv run --no-sync ruff format --check python
+uv run --no-sync ruff check python
+# Whole-tree ty needs the docs imports too. Add them only in a developer environment.
+uv sync --inexact --frozen --all-extras --group docs --no-install-project
+uv run --no-sync ty check --extra-search-path launcher/src
 
 # Everything
-uv run pre-commit run --all-files
+uv run --no-sync pre-commit run --all-files
 ```
 
 The ruff version in `.pre-commit-config.yaml` is pinned to what `uv.lock` resolves. Bump
@@ -149,7 +149,7 @@ project's own `.venv` copy, so there is no second pin to keep in step.
 ::: {.callout-warning title="If pre-commit cannot bootstrap a hook environment"}
 The symptom is a `virtualenv` failure rooted in `import ssl`: the uv-managed interpreter is
 missing `libcrypto-3-x64.dll`. Run `uv python install --reinstall cpython-3.14.2`, then
-`uv run pre-commit run --all-files`. This is machine-global and rebuilds the venv, so not
+`uv run --no-sync pre-commit run --all-files`. This is machine-global and rebuilds the venv, so not
 mid-task. Do not copy the DLL from a sibling interpreter; the freethreaded and standard
 builds ship different OpenSSL builds.
 :::
@@ -158,9 +158,9 @@ builds ship different OpenSSL builds.
 
 <!--rustest.mark.skip-->
 ```bash
-uv run poe docs         # builds, serves http://localhost:3000, rebuilds on change
-uv run poe docs-build   # builds once into site/_site
-uv run python scripts/update_cli_docs.py   # after changing CLI arguments
+uv run --no-sync poe docs         # builds, serves http://localhost:3000, rebuilds on change
+uv run --no-sync poe docs-build   # builds once into site/_site
+uv run --no-sync python scripts/update_cli_docs.py   # after changing CLI arguments
 ```
 
 The only prerequisite is uv. The docs toolchain is a `[dependency-groups] docs` group, not an
