@@ -1,6 +1,7 @@
 """Linux + GNU time. Run with the venv containing the checkout's release extension."""
 
 import argparse
+import filecmp
 import json
 import math
 import os
@@ -12,6 +13,21 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def require_release() -> None:
+    """Refuse a debug extension left by python/tests/helpers.py."""
+    import rustest.rust as engine
+
+    target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
+    release = target / "release" / "lib_rust.so"
+    installed = Path(engine.__file__).resolve()
+    if (
+        not installed.is_relative_to(ROOT)
+        or not release.is_file()
+        or not filecmp.cmp(installed, release, shallow=False)
+    ):
+        raise SystemExit("Release mismatch. Run soldr maturin develop --release --locked first.")
 
 
 def generate(root: Path, case: str) -> list[str]:
@@ -29,7 +45,14 @@ def generate(root: Path, case: str) -> list[str]:
     return [f"{name}::test_{j}" for name in files for j in range(50)]
 
 
-def benchmark(case: str, samples: int, root: Path) -> None:
+def benchmark(
+    case: str,
+    samples: int,
+    root: Path,
+    *,
+    preflight: str | None = None,
+    metrics_dir: Path | None = None,
+) -> None:
     expected = generate(root, case)
     env = dict(
         os.environ, PYTHONPATH=os.pathsep.join(map(str, (ROOT / "launcher/src", ROOT / "python")))
@@ -38,15 +61,22 @@ def benchmark(case: str, samples: int, root: Path) -> None:
     env["RUSTEST_MANIFEST_CACHE"] = "off" if case in {"parse", "duplicates-static"} else "auto"
     collect = case not in {"run", "duplicates-run"}
     args = ["--collect-only"] if collect else ["--report-json", "report.json"]
+    if metrics_dir is not None:
+        # Keep the manifest and timing files outside the fingerprint watcher.
+        args.extend(["-o", f"cache_dir={metrics_dir / 'runner-cache'}"])
+    usage = (metrics_dir or root) / "usage"
     command = [
         "time",
         "-o",
-        "usage",
+        str(usage),
         "-f",
         "%U %S %M",
         sys.executable,
-        "-m",
-        "pyzest",
+        *(
+            ["-m", "pyzest"]
+            if preflight is None
+            else ["-c", preflight + "\nfrom pyzest import main\nraise SystemExit(main())"]
+        ),
         "-n1",
         *args,
         ".",
@@ -71,7 +101,7 @@ def benchmark(case: str, samples: int, root: Path) -> None:
                 raise ValueError("unexpected result count")
         if ids != expected:
             raise ValueError(f"ordered IDs differ ({len(ids)} vs {len(expected)}): {ids[:2]}")
-        user, system, rss = map(float, (root / "usage").read_text().split())
+        user, system, rss = map(float, usage.read_text().split())
         if i:
             rows.append((elapsed, user + system, rss / 1024))
     print(
@@ -108,10 +138,8 @@ if __name__ == "__main__":
     options = parser.parse_args()
     if options.samples < 1:
         parser.error("samples must be positive")
-    import rustest.rust as engine
-
-    if not Path(engine.__file__).resolve().is_relative_to(ROOT):
-        parser.error("build the checkout using soldr maturin develop --release --locked first")
+    require_release()
     for case in options.cases:
         with TemporaryDirectory() as directory:
             benchmark(case, options.samples, Path(directory))
+    require_release()
