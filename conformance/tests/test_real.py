@@ -371,7 +371,7 @@ def test_a_wheel_rebuilt_but_never_reinstalled_is_refused_too(
     """The second hop, and it fails independently of the first.
 
     Rebuilding the wheel makes the wheel-vs-source check pass while the venv still holds the
-    previous build -- the exact state a `maturin build` with no reinstall leaves behind, and
+    previous build -- the exact state a `soldr maturin build` with no reinstall leaves behind, and
     the one `--real-rebuild-env` is for.
     """
     target = _staleness_fixture(tmp_path, monkeypatch, wheel_age=60.0, install_age=-60.0)

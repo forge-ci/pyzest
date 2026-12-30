@@ -3,7 +3,8 @@
 Each test documents a specific bug and ensures it doesn't regress.
 
 This test file is designed to be run with rustest:
-    uv run python -m rustest tests/test_regression_bugs.py
+    # After the Soldr setup in user_guide/development.md
+    uv run --no-sync python -m rustest tests/test_regression_bugs.py
 """
 
 from __future__ import annotations

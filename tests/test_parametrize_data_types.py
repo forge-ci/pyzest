@@ -4,7 +4,8 @@ Verifies that parametrization works correctly with different types of values
 and that IDs are generated appropriately.
 
 This test file is designed to be run with rustest:
-    uv run python -m rustest tests/test_parametrize_data_types.py
+    # After the Soldr setup in user_guide/development.md
+    uv run --no-sync python -m rustest tests/test_parametrize_data_types.py
 """
 
 from __future__ import annotations

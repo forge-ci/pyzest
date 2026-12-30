@@ -36,12 +36,12 @@ def ensure_develop_installed() -> None:
     if _INSTALLED:
         return
     if os.environ.get("RUSTEST_TESTS_SKIP_MATURIN") == "1":
-        _ = warnings.warn("Skipping `maturin develop` due to RUSTEST_TESTS_SKIP_MATURIN=1.")
+        _ = warnings.warn("Skipping `soldr maturin develop` due to RUSTEST_TESTS_SKIP_MATURIN=1.")
     else:
         succeeded = _run_maturin_develop()
         if not succeeded and os.environ.get("RUSTEST_TESTS_REQUIRE_MATURIN") == "1":
             raise RuntimeError(
-                "maturin develop failed and fallback is disabled (set RUSTEST_TESTS_SKIP_MATURIN=1 to bypass)."
+                "soldr maturin develop failed and fallback is disabled (set RUSTEST_TESTS_SKIP_MATURIN=1 to bypass)."
             )
     _purge_rustest_modules()
     _ = importlib.invalidate_caches()

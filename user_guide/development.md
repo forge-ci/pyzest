@@ -164,7 +164,7 @@ uv run --no-sync python scripts/update_cli_docs.py   # after changing CLI argume
 ```
 
 The only prerequisite is uv. The docs toolchain is a `[dependency-groups] docs` group, not an
-extra, so `uv sync --all-extras` leaves it out and the conformance gates' pytest stays
+extra, so `uv sync --all-extras --no-install-project` leaves it out and the conformance gates' pytest stays
 unpolluted.
 
 `update_cli_docs.py` refreshes the "Quick Reference" block in `user_guide/cli.md`; the flags

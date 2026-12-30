@@ -51,11 +51,11 @@ repos:
         types: [python]
         pass_filenames: false
 
-  # Rust formatting with cargo fmt
+  # Rust formatting with soldr cargo fmt
   - repo: local
     hooks:
       - id: cargo-fmt
-        name: cargo fmt
+        name: soldr cargo fmt
         entry: soldr cargo fmt
         language: system
         types: [rust]
@@ -65,7 +65,7 @@ repos:
   - repo: local
     hooks:
       - id: cargo-clippy
-        name: cargo clippy
+        name: soldr cargo clippy
         entry: soldr cargo clippy
         args: [--lib, --, -D, warnings]
         language: system

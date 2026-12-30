@@ -13,8 +13,8 @@ name = "_rust"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-# On by default so `maturin build`/`develop`, which use default features, are unchanged.
-# `cargo test --no-default-features` turns it off so the test executable links libpython --
+# On by default so `soldr maturin build`/`develop`, which use default features, are unchanged.
+# `soldr cargo test --no-default-features` turns it off so the test executable links libpython --
 # see the note on the `pyo3` dependency below.
 default = ["extension-module"]
 extension-module = ["pyo3/extension-module"]
@@ -26,7 +26,7 @@ extension-module = ["pyo3/extension-module"]
 # enough that hashing every collected file's bytes costs less than the parse it replaces.
 blake3 = "1"
 # `extension-module` is behind a *default* feature rather than being unconditional, and the
-# reason is `cargo test`.  That feature tells pyo3 to leave the CPython symbols undefined,
+# reason is `soldr cargo test`.  That feature tells pyo3 to leave the CPython symbols undefined,
 # because an extension module is dlopened by an interpreter that already provides them.  A
 # test binary is an ordinary executable with no such host, so on Linux every one of those
 # symbols is an undefined-reference link error (`PyObject_GetAttr`, `PyErr_Print`, ...).  It
@@ -34,7 +34,7 @@ blake3 = "1"
 # links `pythonXY.lib` regardless -- which is exactly why this was invisible until CI ran the
 # suite on Linux for the first time.
 #
-# `default` keeps maturin's path unchanged (it builds with default features); `cargo test
+# `default` keeps maturin's path unchanged (it builds with default features); `soldr cargo test
 # --no-default-features` links libpython and gets a working interpreter.
 pyo3 = "0.30"
 # Tier S parses files in parallel (`src/engine/static_collect.rs`); nothing else in the engine

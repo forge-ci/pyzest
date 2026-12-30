@@ -14,7 +14,7 @@ Use `soldr status` to check cache and adaptive capacity. Repeat a launcher
 build in a fresh target directory to distinguish cache hits from Cargo
 reusing local outputs.
 
-On Linux for #77, Soldr 0.9.70 selected `--jobs-frontend=8` for the engine
+On Linux for #77, Soldr 0.9.70 selected eight frontend jobs for the engine
 and returned two cache hits and zero misses for a fresh launcher target.
 These are observations on one host. Keep the pinned Dylint 6.6.0 compiler
 crash workaround under Soldr's control. LLVM remains necessary for the

@@ -9,7 +9,8 @@
 # `test_run_ledger_holds_only_adjudicated_waivers` (conformance/tests/test_main.py) pins the
 # set of names.
 #
-# Gate: `uv run python -m conformance --run`
+# First build with Soldr as described in user_guide/development.md.
+# Gate: `uv run --no-sync python -m conformance --run`
 
 [cases]
 

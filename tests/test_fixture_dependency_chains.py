@@ -4,7 +4,8 @@ These tests verify that rustest correctly handles various fixture dependency
 scenarios including deep chains, diamond dependencies, and scope interactions.
 
 This test file is designed to be run with rustest:
-    uv run python -m rustest tests/test_fixture_dependency_chains.py
+    # After the Soldr setup in user_guide/development.md
+    uv run --no-sync python -m rustest tests/test_fixture_dependency_chains.py
 """
 
 from __future__ import annotations

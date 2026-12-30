@@ -86,7 +86,7 @@ dev = [
 
 [dependency-groups]
 # The documentation site's build (`scripts/build_site.py`). A group rather than an extra so
-# that `uv sync --all-extras`, which CI and the conformance gates use, never installs it:
+# that `uv sync --all-extras --no-install-project`, which CI and the conformance gates use, never installs it:
 # nothing here registers a pytest plugin today, and keeping the docs toolchain out of that
 # environment means nothing added to it later can change what the gates' pytest loads.
 #
@@ -119,7 +119,7 @@ python-source = "python"
 compatibility = "manylinux2014"
 
 [tool.poe]
-# Avoid Poe adding an implicit uv run that builds the project before Soldr.
+# Avoid Poe adding an implicit project sync that builds the project before Soldr.
 executor.type = "simple"
 
 [tool.poe.tasks]

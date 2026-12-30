@@ -400,7 +400,7 @@ recorder exists so it cannot.
 
 **The docs toolchain is a dependency *group*, not an extra.** The `[dependency-groups] docs`
 group (griffe, jinja2, markdown-it-py, mdit-py-plugins, pygments, pytailwindcss) is
-installed only by `uv run --only-group docs`, so `uv sync --all-extras` (CI, the conformance
+installed only by `uv run --only-group docs`, so `uv sync --all-extras --no-install-project` (CI, the conformance
 gates) never pulls it. None of it registers a pytest plugin today, but the conformance gates
 run real pytest out of `.venv` and must keep loading exactly what an unpolluted pytest
 loads, so keep it that way. There is no separate `.venv-docs`.

@@ -4571,7 +4571,7 @@ class TestBox:
     /// number it produces is the one the reach question is actually about and it should be
     /// re-runnable rather than re-derived by hand.
     ///
-    /// `cargo test --lib rewrite_reach -- --ignored --nocapture`
+    /// `soldr cargo test -p rustest-core --no-default-features --lib rewrite_reach -- --ignored --nocapture`
     #[test]
     #[ignore = "diagnostic: prints rewrite reach over this repository's own suite"]
     fn rewrite_reach_over_this_repository() {
