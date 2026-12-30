@@ -808,6 +808,45 @@ _MIXED = {
 }
 
 
+@pytest.mark.parametrize("payload", ["", "{}", "null", "{"])
+def test_a_missing_fallback_report_cannot_signal_success(tmp_path: Path, payload: str):
+    source = tmp_path / "pytest.json"
+    dest = tmp_path / "out.json"
+    _ = source.write_text(payload, encoding="utf-8")
+    _ = dest.write_text('{"exit_code": 0}', encoding="utf-8")
+    code = _fallback._deliver(
+        str(source),
+        0,
+        ["hook"],
+        report_json=str(dest),
+        llm=False,
+        llm_full=False,
+        collect_only=False,
+        verbosity=0,
+    )
+    report = json.loads(dest.read_text(encoding="utf-8"))
+    assert code == report["exit_code"] == 3
+    assert report["collection_errors"] and report["tests"] == []
+
+
+@pytest.mark.parametrize("args", [(), ("-n1",)])
+def test_failed_import_replaces_a_previous_green_report(tmp_path: Path, args: tuple[str, ...]):
+    tree = make_tree(tmp_path, "broken", {"test_a.py": "def test_a(): pass\n", "conftest.py": ""})
+    path = tree / "report.json"
+    cmd = (*args, "--report-json", path.name, ".")
+    assert _rustest(tree, *cmd).returncode == 0
+    assert json.loads(path.read_text(encoding="utf-8"))["summary"]["passed"] == 1
+
+    _ = (tree / "conftest.py").write_text("raise RuntimeError('broken import')\n", encoding="utf-8")
+    result = _rustest(tree, *cmd)
+    assert result.returncode == 4 and "broken import" in result.stderr
+    report = json.loads(path.read_text(encoding="utf-8"))
+    assert report["exit_code"] == result.returncode
+    assert report["version"] == 2 and report["pytest_fallback"]
+    assert report["tests"] == [] and report["summary"]["passed"] == 0
+    assert "pytest wrote no report" in report["collection_errors"][0]["message"]
+
+
 def test_report_json_under_fallback_is_a_schema_2_report_that_names_the_fallback(tmp_path: Path):
     tree = make_tree(tmp_path, "fb_report", _MIXED)
 

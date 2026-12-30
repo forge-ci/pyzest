@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Final, cast
 
 if TYPE_CHECKING:
     import subprocess
+    from .core import _RunReport
 
 #: rustest-only flags pytest does not have; the value says whether one is consumed too.
 #: ``--codeblocks`` is dropped, not translated: a ``.md`` argument is refused below, and
@@ -701,13 +702,54 @@ def _deliver(
 
     try:
         with open(path, encoding="utf-8") as handle:
-            report = json.load(handle)
+            raw = json.load(handle)
+        if not (
+            isinstance(raw, dict)
+            and raw.get("version") == 2
+            and isinstance(raw.get("summary"), dict)
+            and isinstance(raw.get("tests"), list)
+            and isinstance(raw.get("collected"), list)
+            and isinstance(raw.get("collection_errors"), list)
+        ):
+            raise ValueError("incomplete pytest report")
     except (OSError, ValueError):  # pytest stopped before it could report (a usage error)
-        print(f"rustest: pytest wrote no report (exit code {code}).", file=sys.stderr)
-        return code
-    report["exit_code"] = code
+        message = f"pytest wrote no report (exit code {code})."
+        print(f"rustest: {message}", file=sys.stderr)
+        # A successful subprocess with no machine-readable results is
+        # a reporting failure. Keep an existing nonzero pytest status.
+        code = code or 3
+        if report_json is None:
+            return code
+        # A failed import can stop pytest before its report hook runs. Do
+        # not leave the previous session's successes at the requested path.
+        from pathlib import Path
+
+        collected: list[str] = []
+        report: _RunReport = {
+            "version": 2,
+            "exit_code": code,
+            "rootdir": Path.cwd().as_posix(),
+            "summary": {
+                "total": 0,
+                "passed": 0,
+                "failed": 0,
+                "skipped": 0,
+                "xfailed": 0,
+                "xpassed": 0,
+                "error": 0,
+                "deselected": 0,
+                "duration": 0.0,
+                "warnings": 0,
+            },
+            "tests": [],
+            "collection_errors": [{"path": "", "message": message}],
+            "warnings": [],
+        }
+    else:
+        collected = raw.pop("collected")
+        raw["exit_code"] = code
+        report = cast("_RunReport", raw)
     report["pytest_fallback"] = list(reasons)
-    collected = report.pop("collected")
     if report_json is not None:
         with open(report_json, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(report, indent=2))
