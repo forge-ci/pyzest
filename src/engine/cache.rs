@@ -193,7 +193,14 @@ pub fn read_own_durations(cache_dir: &Path) -> BTreeMap<String, u64> {
     read_record(&cache_dir.join(CACHE_VALUES_DIR).join(OWN_DURATIONS_FILE))
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static HISTORY_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn read_record(path: &Path) -> BTreeMap<String, u64> {
+    #[cfg(test)]
+    HISTORY_READS.set(HISTORY_READS.get() + 1);
     std::fs::read_to_string(path)
         .ok()
         .and_then(|content| serde_json::from_str(&content).ok())

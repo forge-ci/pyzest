@@ -778,7 +778,7 @@ pub(crate) struct Dispatch {
     /// the manifest back into walk order however the pool interleaves.
     pub(crate) assignments: Vec<Vec<(usize, PathBuf)>>,
     /// Per target: its expected cost in microseconds ([`file_weights`]), what [`route`] packs
-    /// by.
+    /// by. Empty until multiple workers need routing or a split is considered.
     pub(crate) weights: Vec<u64>,
     /// The record of each test's own time (test id -> microseconds,
     /// `cache::read_own_durations`): what a file's split is decided and its slices cut by
@@ -795,6 +795,13 @@ pub(crate) struct Dispatch {
     /// controller's `tx`): 1 when a handed pytest process will be one more worker (B-lite under
     /// the xdist model), so every process sees the session as `pytest -n N+1`.
     pub(crate) extra_workers: usize,
+}
+
+fn scheduling_weights(targets: &[PathBuf], rootdir: &Path, cache: Option<&Path>) -> Vec<u64> {
+    let totals = cache
+        .map(crate::engine::cache::read_durations)
+        .unwrap_or_default();
+    file_weights(targets, rootdir, &totals)
 }
 
 impl Dispatch {
@@ -852,6 +859,17 @@ impl Dispatch {
         if workers < 2 || dynamic.is_empty() {
             return;
         }
+        // Only this path consumes call-only history. A single dynamic module
+        // may still expand to several workers, even though routing it needed
+        // no history. Defer loading both records until the caller permits splits.
+        let cache = self.bytecode_dir();
+        let own = cache
+            .map(crate::engine::cache::read_own_durations)
+            .unwrap_or_default();
+        if self.weights.is_empty() {
+            self.weights = scheduling_weights(&self.targets, &self.rootdir_path, cache);
+        }
+        self.durations = own;
         // Weighed by each test's own time (the record the cut uses too): its total less the
         // class-, module-, package- and session-scoped setup it ran. That setup lands on the
         // first test of every slice, so a total would grow with the split and move the next
@@ -1120,12 +1138,16 @@ pub(crate) fn plan_with_options(
 
     // The dispatch index recorded here is what puts the manifest back into walk order
     // afterwards, whichever tier produced each file's tests.
-    let durations = if crate::engine::cache::cache_provider_off(options.hook_context.as_ref()) {
-        BTreeMap::new()
+    let weights = if pool_size > 1 {
+        let enabled = !crate::engine::cache::cache_provider_off(options.hook_context.as_ref());
+        scheduling_weights(
+            &targets,
+            &config.rootdir,
+            enabled.then_some(config.cache_dir.as_path()),
+        )
     } else {
-        crate::engine::cache::read_durations(&config.cache_dir)
+        Vec::new()
     };
-    let weights = file_weights(&targets, &config.rootdir, &durations);
     let names = import_names(&targets);
     let assignments = route(
         &targets,
@@ -1135,12 +1157,6 @@ pub(crate) fn plan_with_options(
         &weights,
         &BTreeMap::new(),
     );
-    let durations = if crate::engine::cache::cache_provider_off(options.hook_context.as_ref()) {
-        BTreeMap::new()
-    } else {
-        crate::engine::cache::read_own_durations(&config.cache_dir)
-    };
-
     // Over `targets` rather than the dynamic subset, so the vector stays indexed by target
     // like every other per-file vector here.
     let assert_keys = if options.assert_rewrite {
@@ -1204,7 +1220,7 @@ pub(crate) fn plan_with_options(
         assert_keys,
         assignments,
         weights,
-        durations,
+        durations: BTreeMap::new(),
         initpath,
         late_conftests,
         init,
@@ -2926,6 +2942,13 @@ fn route(
 ) -> Vec<Vec<(usize, PathBuf)>> {
     let mut assignments: Vec<Vec<(usize, PathBuf)>> = vec![Vec::new(); pool_size];
     if pool_size == 0 {
+        return assignments;
+    }
+
+    if pool_size == 1 && slices.is_empty() {
+        // Every dynamic target belongs to this worker, in original walk order.
+        assignments[0].extend(dynamic.iter().map(|&i| (i, targets[i].clone())));
+        assignments[0].sort_by_key(|(i, _)| *i);
         return assignments;
     }
 
@@ -5394,6 +5417,48 @@ assert True
         )
         .unwrap();
         assert!(by_size(&plan(&tmp, None)));
+    }
+
+    #[test]
+    fn scheduling_history_reads_follow_actual_consumers() {
+        use crate::engine::cache::HISTORY_READS;
+        let tmp = tree(&[
+            ("test_a.py", "def test_a(): pass\n"),
+            ("test_b.py", "def test_b(): pass\n"),
+        ]);
+        let plan_reads = |args: &[PathBuf], workers, tier, split, hook_context| {
+            HISTORY_READS.set(0);
+            let mut dispatch = plan_with_options(
+                tmp.path(),
+                args,
+                workers,
+                &CollectOptions {
+                    tier,
+                    hook_context,
+                    ..CollectOptions::default()
+                },
+            )
+            .unwrap();
+            if split {
+                dispatch.split_costly_files(workers);
+            }
+            HISTORY_READS.get()
+        };
+        let dynamic = TierMode::DynamicOnly;
+        assert_eq!(plan_reads(&[], 1, dynamic, true, None), 0);
+        assert_eq!(
+            plan_reads(&[], 4, CollectOptions::default().tier, false, None),
+            0
+        );
+        assert_eq!(
+            plan_reads(&["test_a.py::test_a".into()], 4, dynamic, false, None),
+            0
+        );
+        assert_eq!(plan_reads(&["test_a.py".into()], 4, dynamic, true, None), 2);
+        assert_eq!(plan_reads(&[], 4, dynamic, false, None), 1);
+        assert_eq!(plan_reads(&[], 4, dynamic, true, None), 2);
+        let off = serde_json::json!({"blocked_plugins": ["cacheprovider"]});
+        assert_eq!(plan_reads(&[], 4, dynamic, true, Some(off)), 0);
     }
 
     /// **Within-file splitting.** A file whose recorded cost alone exceeds the pool's share is
