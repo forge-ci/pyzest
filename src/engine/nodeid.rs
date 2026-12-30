@@ -120,6 +120,77 @@ pub(crate) struct NameWalk {
     pub(crate) unmatched: Vec<Vec<String>>,
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SELECTOR_ROWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Built once for modules named by several selectors. The bracket tail is
+/// always a single final component (see [`name_parts`]), so every earlier
+/// component is an exact class name. Keep source order for both expansions.
+#[derive(Default)]
+pub(crate) struct NameIndex {
+    classes: std::collections::HashMap<Vec<String>, Vec<usize>>,
+    items: std::collections::HashMap<Vec<String>, Vec<usize>>,
+}
+
+impl NameIndex {
+    pub(crate) fn new(tests: &[Vec<String>]) -> Self {
+        let mut index = Self::default();
+        #[cfg(test)]
+        SELECTOR_ROWS.set(SELECTOR_ROWS.get() + tests.len());
+        for (i, path) in tests.iter().enumerate() {
+            let Some((name, parents)) = path.split_last() else {
+                continue;
+            };
+            for depth in 1..=parents.len() {
+                index
+                    .classes
+                    .entry(path[..depth].to_vec())
+                    .or_default()
+                    .push(i);
+            }
+            index.items.entry(path.clone()).or_default().push(i);
+            if let Some((bare, _)) = name.split_once('[') {
+                let mut alias = parents.to_vec();
+                alias.push(bare.to_string());
+                index.items.entry(alias).or_default().push(i);
+            }
+        }
+        index
+    }
+
+    pub(crate) fn descendants(&self, class: &[String]) -> &[usize] {
+        self.classes.get(class).map_or(&[], Vec::as_slice)
+    }
+
+    /// Follow the same collector boundaries as [`walk_names`]. A part past
+    /// an item stops silently, while a missing child blames its parent.
+    pub(crate) fn walk(&self, tests: &[Vec<String>], names: &[String]) -> NameWalk {
+        let mut walk = NameWalk::default();
+        for depth in 0..names.len() {
+            let parent = &names[..depth];
+            let path = &names[..=depth];
+            walk.collected.push(parent.to_vec());
+            if self.classes.contains_key(path) {
+                if path.len() == names.len() {
+                    walk.matched.push(path.to_vec());
+                }
+            } else {
+                if let Some(items) = self.items.get(path) {
+                    if path.len() == names.len() {
+                        walk.matched.extend(items.iter().map(|&i| tests[i].clone()));
+                    }
+                } else {
+                    walk.unmatched.push(parent.to_vec());
+                }
+                break;
+            }
+        }
+        walk
+    }
+}
+
 /// The name half of `_pytest/main.py::Session.collect`: match `names` level by level against
 /// a module whose tests are `tests` (each a [`name_parts`] path), depth first.
 ///
@@ -140,6 +211,8 @@ pub(crate) fn walk_names(tests: &[Vec<String>], names: &[String]) -> NameWalk {
         if !node.is_empty() && !tests.iter().any(|test| below(&test)) {
             continue;
         }
+        #[cfg(test)]
+        SELECTOR_ROWS.set(SELECTOR_ROWS.get() + tests.len());
         let mut seen = std::collections::HashSet::new();
         let children: Vec<&String> = tests
             .iter()
@@ -223,6 +296,38 @@ mod tests {
         .iter()
         .map(|id| name_parts(id))
         .collect()
+    }
+
+    #[test]
+    fn indexed_names_match_the_single_selector_walk() {
+        let mut tests = module();
+        tests.push(name_parts("TestC::TestInner::test_p[a::b]"));
+        tests.push(name_parts("TestC::TestInner::test_p[]"));
+        let index = NameIndex::new(&tests);
+        for selector in [
+            "test_a",
+            "test_p",
+            "test_p[1]",
+            "test_p[9]",
+            "test_p::extra",
+            "TestC",
+            "TestC::test_q",
+            "TestC::TestInner",
+            "TestC::TestInner::test_p",
+            "TestC::TestInner::test_p[a::b]",
+            "TestC::TestInner::test_p[]",
+            "TestC::TestInner::bad",
+            "TestC::test_one::extra",
+            "bad::extra",
+        ] {
+            let names = name_parts(selector);
+            assert_eq!(
+                index.walk(&tests, &names),
+                walk_names(&tests, &names),
+                "{selector}"
+            );
+        }
+        assert_eq!(index.descendants(&name_parts("TestC::TestInner")), &[6, 7]);
     }
 
     fn walk(names: &[&str]) -> NameWalk {
