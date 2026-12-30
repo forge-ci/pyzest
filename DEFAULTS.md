@@ -67,6 +67,9 @@ Changing the upstream source snapshot alone does not change either installed com
   over nine warm runs per mode, with identical IDs. Treat this as a tie.
   Retest on real trees before making persistence opt-in. Both probes used
   CPython 3.13.16 on two allowed CPUs with a 1 GiB scope limit.
+  The [fingerprint experiment](ci/runner-performance.md) found extra work
+  on the synchronous path. Keep zccache optional for benchmarking. A source
+  fingerprint cannot certify dynamic IDs or a successful run.
 * **Build profile.** The upstream [engine release profile](Cargo.toml)
   favors size with `opt-level = "s"`. The [launcher crate](launcher/Cargo.toml)
   builds separately. Compare engine levels 3 and s on installed wheels before
