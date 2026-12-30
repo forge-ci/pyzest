@@ -2128,3 +2128,58 @@ def test_collect_reads_signature_once_per_function(tmp_path: Path) -> None:
         )
         == 1
     )
+
+
+def test_plain_functions_skip_collection_probes(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from rustest import _worker
+
+    with (
+        patch.object(_worker, "_requested_argnames", wraps=_worker._requested_argnames) as args,
+        patch.object(_worker, "_mark_specs", wraps=_worker._mark_specs) as marks,
+        patch.object(_worker, "_parametrize_source", wraps=_worker._parametrize_source) as params,
+        patch.object(_worker, "build_closure", wraps=_worker.build_closure) as closures,
+    ):
+        entries = collect_source(
+            tmp_path,
+            "test_plain.py",
+            """
+            def test_b(): pass
+            def test_a(): pass
+            """,
+        )
+    assert ids_of(entries) == ["test_plain.py::test_b", "test_plain.py::test_a"]
+    for probe in (args, marks, params):
+        assert not any(
+            getattr(call.args[0], "__name__", "") in ("test_b", "test_a")
+            for call in probe.call_args_list
+        )
+    closures.assert_not_called()
+
+
+def test_plain_function_still_runs_generation_hook(tmp_path: Path) -> None:
+    entries = collect_source(
+        tmp_path,
+        "test_hook.py",
+        """
+        def pytest_generate_tests(metafunc):
+            metafunc.function.generated = True
+        def test_plain(): pass
+        """,
+    )
+    assert [entry["keywords"] for entry in entries] == [["generated"]]
+
+
+def test_plain_function_still_expands_autouse_fixture(tmp_path: Path) -> None:
+    entries = collect_source(
+        tmp_path,
+        "test_auto.py",
+        """
+        from rustest import fixture
+        @fixture(autouse=True, params=[1, 2])
+        def auto(request): return request.param
+        def test_plain(): pass
+        """,
+    )
+    assert ids_of(entries) == ["test_auto.py::test_plain[1]", "test_auto.py::test_plain[2]"]
