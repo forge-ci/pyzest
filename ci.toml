@@ -12,6 +12,7 @@ macos-x64     = { target = "x86_64-apple-darwin",       runs-on = "macos-15-inte
 [allow]
 platform-selector = "crates/private/pyzest-platform/src/lib.rs"
 platform-code = [
+    "crates/private/pyzest-platform/src/platform_unix.rs",
     "crates/private/pyzest-platform/src/platform_win*",
     "crates/private/pyzest-platform/src/platform_linux*",
     "crates/private/pyzest-platform/src/platform_macos*",

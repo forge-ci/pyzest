@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import pyzest
+from pyzest.platforms import _quota_limit
 
 
 class LauncherTest(unittest.TestCase):
@@ -46,10 +47,32 @@ class LauncherTest(unittest.TestCase):
             (root / "parent/child").mkdir(parents=True)
             (root / "parent/cpu.max").write_text("250000 100000")
             (root / "parent/child/cpu.max").write_text("max 100000")
-            self.assertEqual(pyzest._quota_limit(8, member, root), 2)
-            self.assertEqual(pyzest._quota_limit(1, member, root), 1)
+            self.assertEqual(_quota_limit(8, member, root), 2)
+            self.assertEqual(_quota_limit(1, member, root), 1)
             (root / "cpu.max").write_text("50000 100000")
-            self.assertEqual(pyzest._quota_limit(8, member, root), 1)
+            self.assertEqual(_quota_limit(8, member, root), 1)
+
+    def test_unreadable_quota(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing"
+            self.assertEqual(_quota_limit(7, missing, missing), 7)
+
+    def test_interpreter_override(self):
+        binary = os.environ.get("PYZEST_BINARY")
+        if binary is None:
+            self.skipTest("requires Rust launcher")
+        with tempfile.TemporaryDirectory() as directory:
+            missing = str(Path(directory) / "missing")
+            result = subprocess.run(
+                [binary, "--version"],
+                env=dict(os.environ, PYZEST_PYTHON=missing),
+                cwd=directory,
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(missing, result.stderr)
 
     def test_commands(self):
         for command in filter(None, ["pyzest", os.environ.get("PYZEST_BINARY")]):

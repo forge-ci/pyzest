@@ -15,3 +15,7 @@ uv pip install --python "$PWD/target/check-env/bin/python" "dist/pyzest-$version
 test "$(pyzest --version)" = "pyzest $version"
 test "$("$PYZEST_BINARY" --version)" = "pyzest $version"
 python check.py
+
+# Exercise the embedded script without the installed wheel or project imports.
+uv venv --python 3.13 --clear target/isolated
+test "$(PYZEST_PYTHON="$PWD/target/isolated/bin/python" "$PYZEST_BINARY" --version)" = "pyzest $version"
