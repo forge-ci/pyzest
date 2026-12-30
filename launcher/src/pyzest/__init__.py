@@ -39,6 +39,12 @@ def worker_args(args: list[str]) -> list[str]:
 
 def main() -> int:
     args = sys.argv[1:]
+    if args and args[0].startswith("test_"):
+        from pyzest.small import try_small
+
+        result = try_small(args)
+        if result is not None:
+            return result
     if args == ["--version"]:
         print("pyzest 0.2.1")
         return 0

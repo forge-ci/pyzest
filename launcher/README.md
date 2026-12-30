@@ -38,3 +38,18 @@ pyzest tests/
 
 Set PYZEST_PYTHON to the interpreter path for the Rust executable if needed.
 Both packages provide the same command. Choose one installation method.
+
+### Small standalone runs
+
+For a plain test file in the current directory, the CLI can run up to eight
+selected synchronous tests in its fresh interpreter. It reads the file every
+time, parses it once and compiles the checked syntax tree. No successful
+outcome or user interpreter is reused. The short path accepts only simple
+self-contained test functions. Imports, fixtures, lifecycle hooks, project
+configuration, pytest plugins and explicit flags use the regular engine.
+Use `-n auto` explicitly to request the full runner and its detailed reporting.
+Small runs print a summary and Python tracebacks on failure.
+
+Compare two installed commands with
+`python ci/bench_small.py /path/to/baseline/pyzest /path/to/new/pyzest`.
+The benchmark covers trivial tests and measures CLI overhead.

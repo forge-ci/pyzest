@@ -37,7 +37,6 @@ refusal of nested containers, the rule that ``bool`` is *not* numeric, and the
 from __future__ import annotations
 
 import math
-import pprint
 import sys
 from collections.abc import Collection, Mapping, Sequence, Sized
 from decimal import Decimal
@@ -343,6 +342,8 @@ class ApproxMapping(ApproxBase):
                     "pytest.approx() does not support nested dictionaries: "
                     "key={!r} value={!r}\n  full mapping={}"
                 )
+                import pprint
+
                 raise TypeError(msg.format(key, value, pprint.pformat(self.expected)))
 
 
@@ -421,6 +422,8 @@ class ApproxSequenceLike(ApproxBase):
                     "pytest.approx() does not support nested data structures: "
                     "{!r} at index {}\n  full sequence: {}"
                 )
+                import pprint
+
                 raise TypeError(msg.format(x, index, pprint.pformat(self.expected)))
 
 
