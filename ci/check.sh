@@ -7,6 +7,7 @@ cd launcher
 export CARGO_TARGET_DIR="$PWD/target"
 soldr cargo build --release --locked -j 2
 uv build --out-dir dist
+python3 ../ci/check_dist.py dist
 uvx --from twine twine check --strict dist/pyzest-"$version"*
 uv venv --python 3.13 --clear target/check-env
 export PATH="$PWD/target/check-env/bin:$PATH"

@@ -62,7 +62,7 @@ class LauncherTest(unittest.TestCase):
         if binary is None:
             self.skipTest("requires Rust launcher")
         with tempfile.TemporaryDirectory() as directory:
-            missing = str(Path(directory) / "missing")
+            missing = (Path(directory) / "missing").as_posix()
             result = subprocess.run(
                 [binary, "--version"],
                 env=dict(os.environ, PYZEST_PYTHON=missing),

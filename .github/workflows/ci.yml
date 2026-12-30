@@ -14,11 +14,7 @@ permissions:
 
 jobs:
   proof:
-    if: >-
-      github.event_name == 'merge_group' ||
-      (github.event_name == 'pull_request' &&
-       github.event.pull_request.head.repo.full_name == github.repository &&
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     continue-on-error: true
@@ -90,3 +86,30 @@ jobs:
           path: launcher/dist/
           if-no-files-found: error
           retention-days: 14
+
+  native:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      CARGO_BUILD_JOBS: "2"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      RAYON_NUM_THREADS: "2"
+      PYTHON_CPU_COUNT: "2"
+      SOLDR_CODEGEN_BACKEND: llvm
+      SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS: "300"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7
+        with:
+          enable-cache: false
+          python-version: "3.12"
+      - uses: ./.github/actions/soldr
+      - run: uv sync --frozen --python 3.12 --all-extras --no-install-project
+      - run: uv run --no-sync python ci/native.py
