@@ -3,8 +3,8 @@
 **Put some zests into your tests!**
 
 PyZest is a Forge-CI fork of [Rustest](https://github.com/Apex-Engineers-Inc/rustest).
-Version 0.1.0 is a launcher for the published Rustest 1.1.4 engine. It defaults to
-one worker per invocation and skips speculative worker startup. It runs Python
+Version 0.1.1 is a launcher for the published Rustest 1.1.4 engine. It defaults to
+automatic worker selection and skips speculative worker startup. It runs Python
 tests using Rustest's pytest compatibility layer and pytest fallback.
 
 Install in the Python 3.12+ environment that contains your project dependencies.
@@ -13,13 +13,19 @@ Install in the Python 3.12+ environment that contains your project dependencies.
 python -m pip install pyzest
 pyzest tests/
 pyzest -n 2 tests/
-PYZEST_WORKERS=2 pyzest --collect-only tests/
+PYZEST_WORKERS=1 pyzest --collect-only tests/
 ```
 
-An explicit worker count overrides PYZEST_WORKERS. Use a positive integer.
-PyZest rejects automatic worker counts on the command line. The setting
-controls the requested pool size. It cannot limit other invocations, project
-plugins, nested processes or total RAM. Host-wide admission is future work.
+Running `pyzest` is equivalent to `pyzest -n auto` unless `PYZEST_WORKERS`
+is set. A command-line count takes precedence. Use a positive integer,
+`auto` or its Rustest alias `logical`. Automatic sizing uses available logical
+CPUs at launch, respecting Linux CPU affinity and standard cgroup v2 CPU
+quotas (rounded down, minimum one).
+
+Each invocation sizes its own pool. Concurrent runs can oversubscribe the
+machine. This release has no shared admission service or memory limit.
+For many agents, set a per-job budget such as `PYZEST_WORKERS=2` until
+a host scheduler is available.
 
 The alternative Rust executable embeds the same Python launcher. Install
 the engine and pytest in the active Python environment first.
