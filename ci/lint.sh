@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Let each manifest select its pinned compiler, including the nightly lint crate.
+unset RUSTUP_TOOLCHAIN
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
 export SOLDR_CODEGEN_BACKEND=llvm
 export SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS=300

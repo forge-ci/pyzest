@@ -4,41 +4,14 @@ import os
 import sys
 
 
+# The standalone binary prepends these definitions to its Python script.
+if __package__ == "pyzest":
+    from .platforms import _host_limit
+
+
 def _auto_workers() -> int:
-    """Resolve the current process's CPU budget before starting the pool."""
     count = getattr(os, "process_cpu_count", os.cpu_count)() or 1
-    if hasattr(os, "sched_getaffinity"):
-        try:
-            count = min(count, len(os.sched_getaffinity(0)))
-        except OSError:
-            pass
-    if sys.platform == "linux":
-        from pathlib import Path
-
-        count = _quota_limit(count, Path("/proc/self/cgroup"), Path("/sys/fs/cgroup"))
-    return max(1, count)
-
-
-def _quota_limit(count, membership, root):
-    """Include tighter ancestor quotas and the visible cgroup namespace root."""
-    try:
-        path = next(
-            line[3:] for line in membership.read_text().splitlines() if line.startswith("0::/")
-        )
-    except (OSError, StopIteration):
-        path = "/"
-    group = root
-    for part in path.split("/"):
-        if part == "..":
-            break
-        group = group / part
-        try:
-            quota, period = (group / "cpu.max").read_text().split()
-            if quota != "max":
-                count = min(count, max(1, int(quota) // int(period)))
-        except (OSError, ValueError, ZeroDivisionError):
-            continue
-    return count
+    return _host_limit(count)
 
 
 def worker_args(args: list[str]) -> list[str]:

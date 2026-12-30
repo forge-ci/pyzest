@@ -1,9 +1,4 @@
 conformance/harness/real.py	os.name	0
-launcher/src/pyzest/__init__.py	'/proc/self/cgroup'	0
-launcher/src/pyzest/__init__.py	'/sys/fs/cgroup'	0
-launcher/src/pyzest/__init__.py	hasattr(os, 'sched_getaffinity')	0
-launcher/src/pyzest/__init__.py	os.sched_getaffinity	0
-launcher/src/pyzest/__init__.py	sys.platform	0
 python/rustest/_boot.py	sys.platform	0
 python/rustest/_deps.py	os.name	0
 python/rustest/_deps.py	os.name	1

@@ -6,4 +6,7 @@ description = "Run Python tests through Rustest with automatic or explicit worke
 license = "MIT"
 repository = "https://github.com/forge-ci/pyzest"
 readme = "README.md"
-include = ["src/main.rs", "src/pyzest/__init__.py", "README.md", "LICENSE"]
+include = ["src/main.rs", "src/pyzest/__init__.py", "src/pyzest/platforms/__init__.py", "README.md", "LICENSE"]
+
+[dependencies]
+pyzest-platform = { path = "../crates/private/pyzest-platform" }

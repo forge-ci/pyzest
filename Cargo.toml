@@ -79,7 +79,7 @@ lto = true
 opt-level = "s"
 
 [workspace]
-members = ["launcher"]
+members = ["launcher", "crates/private/pyzest-platform"]
 resolver = "2"
 
 [workspace.metadata.soldr]
