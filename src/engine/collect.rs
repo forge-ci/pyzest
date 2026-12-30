@@ -62,7 +62,7 @@ use crate::engine::manifest::{
 };
 #[cfg(test)]
 use crate::engine::manifest_cache::ManifestCache;
-use crate::engine::nodeid::{name_parts, split_collection_argument, walk_names};
+use crate::engine::nodeid::{name_parts, split_collection_argument, walk_names, NameIndex};
 use crate::engine::protocol::{
     AddedMark, ConftestWire, ControllerInit, CoverageWire, LateTeardown, RecordedWarning,
     SessionFacts, WorkerRequest, WorkerResponse, PROTOCOL_VERSION,
@@ -2221,6 +2221,7 @@ fn select_node_ids(
     let mut lf_skipping = false;
     let mut empty_modules: HashMap<usize, bool> = HashMap::new();
     let mut names_of: HashMap<usize, Vec<Vec<String>>> = HashMap::new();
+    let mut indexes: HashMap<usize, NameIndex> = HashMap::new();
     let mut collected: HashSet<(usize, Vec<String>)> = HashSet::new();
     let mut walks = Vec::with_capacity(dispatch.entries.len());
     let mut errors = Vec::new();
@@ -2240,6 +2241,7 @@ fn select_node_ids(
         let names = names_of
             .entry(entry.target)
             .or_insert_with(|| outcome.tests.iter().map(names_below_file).collect());
+        let repeated = empty_modules.contains_key(&entry.target);
         let empty = *empty_modules.entry(entry.target).or_insert_with(|| {
             let file = dispatch.targets[entry.target]
                 .strip_prefix(&dispatch.rootdir_path)
@@ -2254,7 +2256,18 @@ fn select_node_ids(
                 });
             false
         });
-        let walk = walk_names(if empty { &[] } else { names }, &entry.names);
+        // Leave single-selector requests on their original path. A second
+        // selector pays for one index shared by both passes.
+        let walk = if empty {
+            walk_names(&[], &entry.names)
+        } else if repeated {
+            indexes
+                .entry(entry.target)
+                .or_insert_with(|| NameIndex::new(names))
+                .walk(names, &entry.names)
+        } else {
+            walk_names(names, &entry.names)
+        };
         if walk.matched.is_empty() {
             errors.push(match walk.unmatched.as_slice() {
                 [] => format!("found no collectors for {}", entry.arg),
@@ -2308,11 +2321,15 @@ fn select_node_ids(
                     picks.push((target, item));
                 }
             } else if collected.insert((target, node.clone())) {
-                picks.extend(
-                    (0..names.len())
-                        .filter(|index| names[*index].starts_with(&node))
-                        .map(|index| (target, index)),
-                );
+                if let Some(index) = indexes.get(&target) {
+                    picks.extend(index.descendants(&node).iter().map(|&i| (target, i)));
+                } else {
+                    picks.extend(
+                        (0..names.len())
+                            .filter(|index| names[*index].starts_with(&node))
+                            .map(|index| (target, index)),
+                    );
+                }
             }
         }
     }
@@ -4245,6 +4262,34 @@ mod tests {
     // The interpreter that runs the **real** worker in the end-to-end tests.  It lives in
     // `engine::mod` rather than here because `engine::py`'s tests need the same one.
     use crate::engine::test_python as worker_python;
+
+    #[test]
+    fn reverse_selectors_scan_the_module_a_bounded_number_of_times() {
+        use crate::engine::nodeid::SELECTOR_ROWS;
+        let tmp = TempDir::new().unwrap();
+        let count = 256;
+        let source = (0..count)
+            .map(|i| format!("def test_{i}(): pass\n"))
+            .collect::<String>();
+        fs::write(tmp.path().join("test_m.py"), source).unwrap();
+        let args: Vec<PathBuf> = (0..count)
+            .rev()
+            .map(|i| PathBuf::from(format!("test_m.py::test_{i}")))
+            .collect();
+        let dispatch = plan_with_options(tmp.path(), &args, 1, &CollectOptions::default()).unwrap();
+        SELECTOR_ROWS.set(0);
+        let assembled = assemble(&dispatch, vec![], None).unwrap();
+        assert!(assembled
+            .tests
+            .iter()
+            .map(|test| Path::new(&test.id))
+            .eq(&args));
+        assert!(
+            SELECTOR_ROWS.get() <= 2 * count,
+            "{} candidate rows for {count} selectors",
+            SELECTOR_ROWS.get()
+        );
+    }
 
     // --- fixtures ---------------------------------------------------------
 
