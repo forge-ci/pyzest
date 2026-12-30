@@ -5080,11 +5080,13 @@ _NONPLAIN_FLAGS: Final = (
 def _plain_function(
     func: types.FunctionType, registry: FixtureRegistry, module: types.ModuleType
 ) -> bool:
-    """Prove the function needs no signature, marks, generated cases or fixtures."""
+    """Prove that every parameter is a required positional-or-keyword fixture request."""
     code = func.__code__
     if (
-        code.co_argcount
+        code.co_posonlyargcount
         or code.co_kwonlyargcount
+        or func.__defaults__ is not None
+        or func.__kwdefaults__ is not None
         or code.co_flags & _NONPLAIN_FLAGS
         # Includes __wrapped__, __signature__, __test__, marks and arbitrary keywords.
         # A custom mapping can report false even with __test__ or marks.
@@ -5146,24 +5148,41 @@ def _collect_function(
         and type(func) is types.FunctionType
         and _plain_function(func, registry, context.module)
     ):
-        entry = _build_entry(context.rel_path, (name,), None, [], [])
-        context.plans.append(
-            ExecutionPlan(
-                id=entry["id"],
-                path=context.path,
-                module=context.module,
-                parts=(name,),
-                func=func,
-                owner=None,
-                closure=FixtureClosure(names=(), arg2defs={}, registry=registry),
-                fixture_params={},
-                direct_params={},
-                argnames=(),
-                marks=(),
-                record_own=0,
-            )
+        code = func.__code__
+        requested = code.co_varnames[: code.co_argcount]
+        closure = (
+            build_closure(registry, requested)
+            if requested
+            else FixtureClosure(names=(), arg2defs={}, registry=registry)
         )
-        return [entry]
+        # An undecorated function can still inherit parameter cases through
+        # dependencies and overrides. Leave their IDs and ordering to the full collector.
+        if not requested or not fixture_param_dimensions(closure, frozenset()):
+            entry = _build_entry(
+                context.rel_path,
+                (name,),
+                None,
+                [],
+                list(requested),
+                needs=_plugin_needs([], closure) if _loaded_plugin_uses else (),
+            )
+            context.plans.append(
+                ExecutionPlan(
+                    id=entry["id"],
+                    path=context.path,
+                    module=context.module,
+                    parts=(name,),
+                    func=func,
+                    owner=None,
+                    closure=closure,
+                    fixture_params={},
+                    direct_params={},
+                    argnames=requested,
+                    marks=(),
+                    record_own=0,
+                )
+            )
+            return [entry]
     if not inspect.isfunction(func):
         return []
     if _safe_getattr(func, "__test__", True) is False:
