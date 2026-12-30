@@ -1,0 +1,9 @@
+[package]
+name = "pyzest"
+version = "0.1.0"
+edition = "2021"
+description = "Run Python tests through Rustest with an explicit per-run worker budget"
+license = "MIT"
+repository = "https://github.com/forge-ci/pyzest"
+readme = "README.md"
+include = ["src/main.rs", "src/pyzest/__init__.py", "README.md", "LICENSE"]

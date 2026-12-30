@@ -41,3 +41,6 @@ conformance/real/_work/
 
 # SDD artifacts (kept in git history, not in the tree)
 docs/superpowers/
+
+/launcher/target/
+/launcher/dist/
