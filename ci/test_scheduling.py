@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tomllib
 import unittest
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,10 +37,28 @@ OVERRIDE = re.compile(
 CARGO_SETTING = re.compile(r"(?:^|[.{,\s])(?:jobs|rustc-(?:workspace-)?wrapper)\s*=", re.M)
 
 
+# Keep Soldr admission and compiler caching automatic. Review new tool settings
+# here, alongside the full-LTO backend and pinned Dylint toolchain exceptions.
+ALLOWED_ENV = {
+    "SOLDR_CODEGEN_BACKEND": {"llvm"},
+    "SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS": {"300"},
+    "SOLDR_DYLINT_TOOLCHAIN": {"nightly-2026-11-13"},
+    "SOLDR_MATURIN_PROVISIONER": {"binary"},
+    "SOLDR_CACHE_ENABLED": {"1", "true"},
+    "PYZEST_WORKERS": {"auto", "logical"},
+}
+
 # Shell exports, workflow env mappings and Python environment assignments.
-SETTING = re.compile(
-    r"""\b(PYZEST_WORKERS|SOLDR_CACHE_ENABLED)\b['"]?\]?\s*[:=]\s*['"]?([\w$-]+)"""
-)
+SETTING = re.compile(r"""\b([A-Z][A-Z0-9_]*)\b['"]?\]?\s*[:=]\s*['"]?([\w$-]+)""")
+
+
+def environment_errors(settings: Iterable[tuple[str, object]]) -> list[str]:
+    errors: list[str] = []
+    for key, value in settings:
+        if key.startswith(("SOLDR_", "ZCCACHE_")) or key == "PYZEST_WORKERS":
+            if not isinstance(value, str) or value not in ALLOWED_ENV.get(key, set()):
+                errors.append(f"unapproved operational setting: {key}")
+    return errors
 
 
 def command_args(source: str, *, python: bool) -> Iterator[list[str]]:
@@ -81,12 +99,7 @@ def command_args(source: str, *, python: bool) -> Iterator[list[str]]:
 def check_defaults(source: str, *, python: bool) -> list[str]:
     from pyzest import parse_worker_args
 
-    errors: list[str] = []
-    for key, value in SETTING.findall(source):
-        if key == "SOLDR_CACHE_ENABLED" and value.lower() in {"0", "false", "no", "off"}:
-            errors.append("disabled Soldr cache")
-        if key == "PYZEST_WORKERS" and value not in {"auto", "logical"}:
-            errors.append("fixed PyZest worker count")
+    errors = environment_errors(SETTING.findall(source))
     for args in command_args(source, python=python):
         for i, arg in enumerate(args):
             if arg.rsplit("/", 1)[-1] in {"pyzest", "pyzest.exe", "$PYZEST_BINARY"}:
@@ -104,10 +117,17 @@ def violations(path: Path, source: str) -> list[str]:
     errors = [line.strip() for line in commands.splitlines() if OVERRIDE.search(line)]
     if path.name in {"config", "config.toml", "Cargo.toml"} and CARGO_SETTING.search(source):
         errors.append("Cargo build override")
+    if path.parent.name == ".cargo" and path.name in {"config", "config.toml"}:
+        errors.extend(environment_errors(SETTING.findall(source)))
     if path.name == "pyproject.toml":
-        tasks = tomllib.loads(source).get("tool", {}).get("poe", {}).get("tasks", {})
-        for task in tasks.values():
-            command = task if isinstance(task, str) else task.get("cmd", "")
+        poe = tomllib.loads(source).get("tool", {}).get("poe", {})
+        errors.extend(environment_errors(poe.get("env", {}).items()))
+        for task in poe.get("tasks", {}).values():
+            if isinstance(task, str):
+                command = task
+            else:
+                errors.extend(environment_errors(task.get("env", {}).items()))
+                command = task.get("cmd", "")
             errors.extend(check_defaults(command, python=False))
     elif path.suffix in {".yaml", ".yml", ".sh"} or path.name == "push":
         # Actions folds equally indented run lines into a single shell command.
@@ -143,6 +163,34 @@ class SchedulingTests(unittest.TestCase):
     def test_developer_commands(self) -> None:
         project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         self.assertEqual(project["tool"]["poe"]["executor"]["type"], "simple")
+
+    def test_poe_environment(self) -> None:
+        path = Path("pyproject.toml")
+        project = """
+[tool.poe]
+env.PYZEST_PYTHON = "python"
+[tool.poe.tasks]
+build.cmd = "soldr maturin build --locked --release --sdist --out dist"
+build.env.SOLDR_CODEGEN_BACKEND = "llvm"
+"""
+        self.assertEqual(violations(path, project), [])
+        for section, prefix in (("tool.poe", ""), ("tool.poe.tasks", "build.")):
+            for key, value in (
+                ("SOLDR_CACHE_ENABLED", "0"),
+                ("SOLDR_LINT_PARALLELISM", "1"),
+                ("PYZEST_WORKERS", "1"),
+            ):
+                with self.subTest(section=section, key=key):
+                    header = f"[{section}]"
+                    setting = f'{prefix}env.{key} = "{value}"'
+                    changed = project.replace(header, f"{header}\n{setting}", 1)
+                    self.assertTrue(violations(path, changed))
+
+    def test_lint_admission(self) -> None:
+        path = Path("ci/lint.sh")
+        command = 'soldr lint rust --workspace --locked --check --cross-dylint "$@"'
+        self.assertEqual(violations(path, command), [])
+        self.assertTrue(violations(path, f"SOLDR_LINT_PARALLELISM=1 {command}"))
 
     def test_scoped_controls(self) -> None:
         for command in (
@@ -194,6 +242,7 @@ class SchedulingTests(unittest.TestCase):
 
     def test_entrypoint_overrides(self) -> None:
         for name, command in (
+            (".cargo/config.toml", '[env]\nSOLDR_CACHE_ENABLED = "0"'),
             ("ci/check.sh", "export SOLDR_CACHE_ENABLED=0"),
             ("ci.yml", "run: >-\n  python -m pyzest\n  -n=1 tests"),
             ("python/tests/helpers.py", 'os.environ["SOLDR_CACHE_ENABLED"] = "0"'),
