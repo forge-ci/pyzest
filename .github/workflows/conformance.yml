@@ -28,6 +28,9 @@ jobs:
     env:
       CARGO_BUILD_JOBS: "2"
       RAYON_NUM_THREADS: "2"
+      # The PyO3 cdylib uses full LTO. Forge cannot merge dependencies without Forge IR.
+      SOLDR_CODEGEN_BACKEND: llvm
+      SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS: "300"
       SOLDR_MATURIN_PROVISIONER: binary
 
     steps:
