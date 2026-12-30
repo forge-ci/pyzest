@@ -1,5 +1,7 @@
 """Smoke-test an installed PyZest command and optionally a second binary."""
 
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -73,6 +75,38 @@ class LauncherTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 1)
             self.assertIn(missing, result.stderr)
+
+    def test_small_boundaries(self):
+        from pyzest.small import try_small
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True):
+            path = Path(directory) / "test_plain.py"
+            args = [path.name]
+            good = "def test_one(): assert 1 == 1\n"
+            with contextlib.chdir(directory), patch("pyzest.small._plugins", return_value=False):
+                path.write_text(good)
+                self.assertEqual(try_small(args), 0)
+                path.write_text(good.replace("==", "!="))
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(try_small(args), 1)
+                for extra in (
+                    "def setup_module(): assert False",
+                    "def test_fixture(tmp_path): pass",
+                    "import pytest",
+                    "async def test_async(): pass",
+                    "def test_other(): yield 1",
+                    "def test_one(): pass",
+                    "def testWithoutUnderscore(): assert False",
+                ):
+                    path.write_text(good + extra)
+                    self.assertIsNone(try_small(args), extra)
+                path.write_text(good)
+                self.assertIsNone(try_small([path.name + "::missing"]))
+                self.assertIsNone(try_small(args * 2))
+                with patch("pyzest.small._plugins", return_value=True):
+                    self.assertIsNone(try_small(args))
+                Path("conftest.py").write_text("raise AssertionError")
+                self.assertIsNone(try_small(args))
 
     def test_commands(self):
         for command in filter(None, ["pyzest", os.environ.get("PYZEST_BINARY")]):

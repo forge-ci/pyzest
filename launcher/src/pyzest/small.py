@@ -1,7 +1,9 @@
 """Run isolated, self-contained synchronous functions in the fresh CLI process."""
 
+import ast
 import os
 import sys
+
 
 _CONFIG = frozenset(
     (
@@ -44,6 +46,25 @@ _PURE = frozenset(
 )
 
 
+def _plugins() -> bool:
+    for location in sys.path:
+        if not os.path.isdir(location or "."):
+            if os.path.exists(location):
+                return True
+            continue
+        with os.scandir(location or ".") as entries:
+            for entry in entries:
+                if not entry.name.endswith((".dist-info", ".egg-info")):
+                    continue
+                try:
+                    with open(os.path.join(entry.path, "entry_points.txt"), "rb") as stream:
+                        if b"pytest11" in stream.read():
+                            return True
+                except FileNotFoundError:
+                    continue
+    return False
+
+
 def _configured() -> bool:
     directory = os.getcwd()
     while True:
@@ -55,16 +76,14 @@ def _configured() -> bool:
         directory = parent
 
 
-def _functions(source: bytes, path: str) -> list[str] | None:
-    import ast
-
-    module = ast.parse(source, path)
+def _functions(module: "ast.Module") -> list[str] | None:
     names: list[str] = []
     for node in module.body:
         if not isinstance(node, ast.FunctionDef):
             return None
         if (
-            node.name in names
+            not node.name.startswith("test_")
+            or node.name in names
             or node.decorator_list
             or node.returns
             or node.type_params
@@ -79,6 +98,8 @@ def _functions(source: bytes, path: str) -> list[str] | None:
     if not 0 < len(names) <= 32:
         return None
     for part in ast.walk(module):
+        if isinstance(part, ast.Name) and part.id.startswith("__"):
+            return None
         if isinstance(
             part,
             (
@@ -93,6 +114,11 @@ def _functions(source: bytes, path: str) -> list[str] | None:
                 ast.AsyncFunctionDef,
                 ast.Lambda,
                 ast.Return,
+                ast.Try,
+                ast.TryStar,
+                ast.Raise,
+                ast.With,
+                ast.While,
                 ast.NamedExpr,
             ),
         ):
@@ -114,6 +140,8 @@ def try_small(args: list[str]) -> int | None:
     path = args[0].partition("::")[0]
     if not path.startswith("test_") or not path.endswith(".py") or os.path.basename(path) != path:
         return None
+    if not path[:-3].isidentifier():
+        return None
     selected = [arg.removeprefix(path + "::") for arg in args]
     if args != [path] and (
         len(set(selected)) != len(args) or any(not arg.startswith(path + "::") for arg in args)
@@ -126,7 +154,9 @@ def try_small(args: list[str]) -> int | None:
             source = stream.read(16385)
         if len(source) > 16384:
             return None
-        names = _functions(source, path)
+
+        tree = ast.parse(source, path)
+        names = _functions(tree)
         if names is None:
             return None
         tests = [name for name in names if name.startswith("test_")]
@@ -134,7 +164,9 @@ def try_small(args: list[str]) -> int | None:
             selected = tests
         if not selected or len(selected) > 8 or not set(selected).issubset(tests):
             return None
-        code = compile(source, path, "exec", dont_inherit=True)
+        if _plugins():
+            return None
+        code = compile(tree, path, "exec", dont_inherit=True)
     except (OSError, SyntaxError, ValueError, RecursionError):
         return None
 
