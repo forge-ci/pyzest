@@ -15,15 +15,25 @@ OVERRIDE = re.compile(
     r"SOLDR_JOBS|SOLDR_ADAPTIVE_ADMISSION|SOLDR_NATIVE_CACHE|ZCCACHE_DISABLE|"
     r"ZCCACHE_FRONTEND_JOBS|ZCCACHE_MAX_PARALLEL_COMPILES|RUSTC_WRAPPER|"
     r"RUSTC_WORKSPACE_WRAPPER|CARGO_BUILD_RUSTC_(?:WORKSPACE_)?WRAPPER|SOLDR_RUSTC_WRAPPER)\b"
-    r"|(?<!\w)(?:-j\s*\d+|--jobs|--test-threads|-Z\s*threads)\b"
+    # Match the option itself, including computed values such as -j "$(nproc)".
+    r"""|(?<![\w-])-j(?=[\s\d$'"=])"""
+    r"|(?<!\w)(?:--jobs|--test-threads|-Z\s*threads)\b"
+    r"|--config(?:=|\s+)['\"]?build\.jobs\s*="
     r"|\bsoldr\b.*?--no-cache\b"
-    r"|^\s*(?:build-)?cache:\s*false\b"
+    r"|^\s*(?:build-)?cache:\s*['\"]?false\b"
     r"|(?<!soldr )\b(?:cargo (?:build|test|check|fmt|clippy|run)|maturin (?:develop|build))\b"
+    # A local project install invokes Maturin. Installing a staged wheel is safe.
+    r"""|\bpip3? install\b[^;&|]*?[\s=]['"]?\./?(?:\[[^\]]+\])?(?=$|[\s'";&|`])"""
     r"|\buv build\b"
     r"|\buv run (?![^;&|`]*?--(?:no-sync|no-project|only-group)\b|--with rustest rustest\b)"
     r"|\buv sync\b(?![^;&|`]*?--no-install-project\b)"
 )
 CARGO_SETTING = re.compile(r"(?:^|[.{,\s])(?:jobs|rustc-(?:workspace-)?wrapper)\s*=", re.M)
+
+
+FIXED_WORKERS = re.compile(
+    r"""\bpyzest\s+(?:[^;&|]*?\s)?(?:-n\s*|--(?:workers|numprocesses)[=\s]+)['"]?[\d$]"""
+)
 
 
 def violations(path: Path, source: str) -> list[str]:
@@ -33,7 +43,9 @@ def violations(path: Path, source: str) -> list[str]:
     errors = [line.strip() for line in commands.splitlines() if OVERRIDE.search(line)]
     if path.name in {"config", "config.toml", "Cargo.toml"} and CARGO_SETTING.search(source):
         errors.append("Cargo build override")
-    if path.suffix in {".yaml", ".yml", ".sh"} and re.search(r"pyzest -n \d", commands):
+    if path.suffix in {".yaml", ".yml", ".sh"} and any(
+        FIXED_WORKERS.search(line) for line in commands.splitlines()
+    ):
         errors.append("fixed PyZest worker count")
     return errors
 
@@ -59,6 +71,14 @@ class SchedulingTests(unittest.TestCase):
     def test_scoped_controls(self) -> None:
         for command in (
             "cargo-registry-cache: false",
+            'enable-cache: "false"',
+            'uv pip install --python "$env/bin/python" "$dist"/*.whl',
+            "uv pip install ./dist/pyzest.whl",
+            "pyzest --workers=auto conformance/tests",
+            "soldr cargo build -p pyzest\npytest -n 2",
+            "uv pip install pytest",
+            "pyzest --numprocesses logical conformance/tests",
+            'soldr cargo build --config "build.target-dir=target"',
             "enable-cache: false",
             "uv sync --frozen --no-install-project",
             "uv run --no-sync soldr maturin develop --locked",
@@ -66,6 +86,22 @@ class SchedulingTests(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertEqual(violations(Path("ci.yml"), command), [])
+
+    def test_entrypoint_overrides(self) -> None:
+        for name, command in (
+            ("ci/check.sh", 'soldr cargo build -j "$(nproc)" --release'),
+            ("ci/check.sh", 'soldr cargo build -j"$JOBS"'),
+            ("ci/native.py", '"--config", "build.jobs=2"'),
+            ("ci/lint.sh", "soldr cargo test --config='build.jobs = 2'"),
+            (".github/actions/soldr/action.yml", 'build-cache: "false"'),
+            (".github/workflows/conformance.yml", "pyzest --workers=1 conformance/tests"),
+            ("ci/check.sh", "python -m pyzest -v --numprocesses 2 tests"),
+            ("ci/check.sh", "pyzest -n2 tests"),
+            ("ci/lint.sh", "uv pip install -e ."),
+            ("ci/lint.sh", 'python -m pip install ".[dev]"'),
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(violations(Path(name), command))
 
     def test_reject_overrides(self) -> None:
         for command in (
