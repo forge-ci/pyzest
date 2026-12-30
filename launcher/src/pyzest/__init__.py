@@ -46,7 +46,7 @@ def main() -> int:
         if result is not None:
             return result
     if args == ["--version"]:
-        print("pyzest 0.2.2")
+        print("pyzest 0.2.3")
         return 0
     if args in (["-h"], ["--help"]):
         print(
