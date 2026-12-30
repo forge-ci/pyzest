@@ -1332,7 +1332,7 @@ def _parametrization(func: object) -> "list[_Case] | None":
             else ()
         )
         routed.append(cast("tuple[_Indirect, ...]", entry.get("indirect", ())))
-    return list(zip(_unique_parameterset_ids(raw_ids), valuesets, marksets, routed, strict=True))
+    return list(zip(raw_ids, valuesets, marksets, routed, strict=True))
 
 
 #: One ``parametrize`` call that routes all of its names through fixtures: the names, and the
@@ -5002,7 +5002,7 @@ class Metafunc:
     ) -> None:
         if scope not in (None, "function"):
             # pytest reorders the session's tests by such a parameter's scope.
-            _generate_refusals.add(
+            _collection_refusals.add(
                 f"{HOOK_REASON_PREFIX}a pytest_generate_tests hook calls"
                 + f" metafunc.parametrize(scope={scope!r}), which rustest's hook runtime does"
                 + " not support"
@@ -5020,8 +5020,8 @@ class Metafunc:
 #: How the engine recognises a whole hand-off reason from the hook runtime
 #: (``_hookwire.REASON_PREFIX``, ``collect.rs::HOOK_RUNTIME_PREFIX``).
 HOOK_REASON_PREFIX: Final = "rustest's hook runtime: "
-#: Reasons a ``pytest_generate_tests`` hook gave this worker to hand the session to pytest.
-_generate_refusals: set[str] = set()
+#: Reasons discovered during collection to hand the session to pytest.
+_collection_refusals: set[str] = set()
 
 
 def _generated_cases(
@@ -8871,7 +8871,7 @@ def new_hooks() -> list[str]:
     Called after each ``collect_file``: a file's conftest chain is imported while it is
     collected, so its hooks are known by the time its ``collected`` line is written.
     """
-    labels = [*unrun_hooks(), *sorted(_conftest_import_failures), *sorted(_generate_refusals)]
+    labels = [*unrun_hooks(), *sorted(_conftest_import_failures), *sorted(_collection_refusals)]
     if _hookwire_mod is not None:
         labels.extend(_hookwire_mod.pending_reasons())
     fresh = [label for label in labels if label not in _reported_hooks]
@@ -9095,8 +9095,17 @@ def collect_file(path: str, assert_key: str | None = None) -> CollectedResponse:
                 tests, plans = collect_module(
                     module, file_path, state.rootdir, state.naming, registry, state.asyncio
                 )
+        # Dispatch keys are final node IDs. Distinct parameter combinations
+        # can join to the same name, silently overwriting a failing plan.
+        # Check one collection batch, since CLI arguments can repeat a file.
+        batch: dict[str, ExecutionPlan] = {}
         for plan in plans:
-            _execution_plans[plan.id] = plan
+            if plan.id in batch:
+                reason = f"multiple test cases share node ID {plan.id!r}"
+                _collection_refusals.add(HOOK_REASON_PREFIX + reason)
+                return fail(reason)
+            batch[plan.id] = plan
+        _execution_plans.update(batch)
         _check_mark_filters(plans)
     except CollectionRefusal as exc:
         return fail(str(exc))
