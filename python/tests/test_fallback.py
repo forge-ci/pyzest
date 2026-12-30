@@ -843,6 +843,7 @@ def test_failed_import_replaces_a_previous_green_report(tmp_path: Path, args: tu
     report = json.loads(path.read_text(encoding="utf-8"))
     assert report["exit_code"] == result.returncode
     assert report["version"] == 2 and report["pytest_fallback"]
+    assert report["report_incomplete"] is True
     assert report["tests"] == [] and report["summary"]["passed"] == 0
     assert "pytest wrote no report" in report["collection_errors"][0]["message"]
 

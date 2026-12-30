@@ -770,9 +770,10 @@ def run_rustest_real(
             # the one thing a run leaves behind, so it is removed again unless the repo
             # already had one before we started.
             shutil.rmtree(cache, ignore_errors=True)
-    if not report.exists():
+    # A fallback diagnostic without a completed session cannot be graded.
+    data: dict[str, Any] = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
+    if not data or data.get("report_incomplete"):
         raise RuntimeError(f"rustest wrote no report (exit {exit_code}):\n{tail[-2000:]}")
-    data: dict[str, Any] = json.loads(report.read_text(encoding="utf-8"))
     # rustest's report names the rootdir, which is the ini file's directory whenever one was
     # found: outside the checkout, the config came from outside it.
     _check_config(target, "rustest", "rootdir", data.get("rootdir"))

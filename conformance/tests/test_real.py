@@ -553,3 +553,21 @@ def test_a_config_resolved_outside_the_checkout_is_refused(tmp_path: Path) -> No
 def test_the_work_directory_is_outside_this_repository() -> None:
     repo = Path(real_mod.__file__).resolve().parents[2]
     assert repo not in real_mod.WORK_DIR.parents or "RUSTEST_REAL_WORK" in os.environ
+
+
+def test_real_runner_refuses_an_incomplete_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = _target(repo=tmp_path)
+
+    def aborted(*args: object) -> tuple[int, float, str]:
+        _ = (tmp_path / "rustest-report.json").write_text(
+            '{"report_incomplete":true,"tests":[],"summary":{},"collection_errors":[]}',
+            encoding="utf-8",
+        )
+        return 4, 0.0, "bad argument"
+
+    monkeypatch.setattr(real_mod, "_timed", aborted)
+    with pytest.raises(RuntimeError, match=r"rustest wrote no report \(exit 4\)") as exc:
+        real_mod.run_rustest_real(target, tmp_path)
+    assert "bad argument" in str(exc.value)
