@@ -193,6 +193,9 @@ _REGISTRY: dict[str, str] = {}
 #: unit tests set it to `None` to exercise the transform rather than a previous test's `.pyc`.
 _cache_dir: str | None = None
 
+# Worker-local cleanup hints only. Cache reads always use the exact content key.
+_prune_indexes: dict[str, dict[str, set[str]]] = {}
+
 
 def register(path: str, key: str) -> None:
     """Mark *path* as rewrite-eligible, with *key* as its bytecode cache key."""
@@ -213,6 +216,7 @@ def registered_key(path: str) -> str | None:
 def reset() -> None:
     """Forget every registration. For tests; a worker registers and never unregisters."""
     _REGISTRY.clear()
+    _prune_indexes.clear()
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +337,7 @@ def install_hook(cache_dir: str | None, *, rootdir: str | None = None) -> Rewrit
     written by a previous test.
     """
     global _cache_dir
+    _prune_indexes.clear()
     _cache_dir = cache_dir
     for finder in sys.meta_path:
         if isinstance(finder, RewriteHook):
@@ -475,22 +480,31 @@ def _write_cached(fn: str, key: str, code: types.CodeType) -> bool:
 
 def _prune_superseded(fn: str, keep: str, directory: str) -> None:
     """Remove *fn*'s artefacts other than *keep*. Best-effort and never raises."""
-    if _cache_dir is None:
-        return
-    prefix = f"{_path_tag(fn)}-"
-    try:
-        names = os.listdir(directory)
-    except OSError:
-        return
-    for name in names:
-        if name == keep or not name.startswith(prefix):
-            continue
+    index = _prune_indexes.get(directory)
+    if index is None:
+        # Snapshot once on the first miss in each cache. Another process may
+        # publish later. Its entries are picked up by the next worker on a
+        # miss, and its temporary files must never be considered for pruning.
+        index = {}
         try:
-            os.unlink(os.path.join(directory, name))
+            for name in os.listdir(directory):
+                tag, separator, _ = name.partition("-")
+                if separator and name.endswith(".pyc"):
+                    index.setdefault(tag, set()).add(name)
         except OSError:
-            # Another worker in this pool may be reading it, or removing it concurrently.
-            # Either way the entry is superseded and the next miss will try again.
             pass
+        _prune_indexes[directory] = index
+
+    tag = _path_tag(fn)
+    previous = index.get(tag, set())
+    index[tag] = {keep}
+    for name in previous:
+        if name != keep:
+            try:
+                os.unlink(os.path.join(directory, name))
+            except OSError:
+                # A reader may hold this entry open on Windows.
+                pass
 
 
 # ---------------------------------------------------------------------------
