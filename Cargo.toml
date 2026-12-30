@@ -85,9 +85,14 @@ resolver = "2"
 [workspace.metadata.soldr]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"]
 
+[workspace.metadata.dylint]
+libraries = [{ path = "dylints/platform_boundary" }]
+
 [workspace.metadata.soldr.lint]
-steps = ["fmt", "clippy"]
+steps = ["fmt", "clippy", "dylint"]
 extra = [
+    ["uv", "run", "--no-sync", "python", "ci/platform_boundary.py"],
+    ["uv", "run", "--no-sync", "python", "ci/test_platform_boundary.py"],
     ["uv", "run", "--no-project", "--with", "shellcheck-py==0.11.0.1", "shellcheck", "-S", "warning", "ci/check.sh", "ci/lint.sh", "ci/verify-proof.sh", "push"],
     ["uv", "run", "--no-sync", "ruff", "check", "python/rustest", "launcher/src", "ci", "launcher/check.py"],
     ["uv", "run", "--no-sync", "ruff", "format", "--check", "python/rustest", "launcher/src", "ci", "launcher/check.py"],

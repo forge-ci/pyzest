@@ -8,3 +8,13 @@ windows-x64   = { target = "x86_64-pc-windows-msvc",    runs-on = "windows-2025"
 windows-arm64 = { target = "aarch64-pc-windows-msvc",   runs-on = "windows-11-arm",   group = "windows" }
 macos-arm64   = { target = "aarch64-apple-darwin",      runs-on = "macos-15",         group = "macos" }
 macos-x64     = { target = "x86_64-apple-darwin",       runs-on = "macos-15-intel",   group = "macos" }
+
+[allow]
+platform-selector = "crates/private/pyzest-platform/src/lib.rs"
+platform-code = [
+    "crates/private/pyzest-platform/src/platform_win*",
+    "crates/private/pyzest-platform/src/platform_linux*",
+    "crates/private/pyzest-platform/src/platform_macos*",
+    "launcher/src/pyzest/platforms/**",
+    "python/rustest/platforms/**",
+]

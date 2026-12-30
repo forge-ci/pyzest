@@ -14,3 +14,8 @@ runs:
         cook-delta: false
         solo-toolchain-cache: true
         prebuild-deps: none
+        dylint: ${{ github.job == 'lint' }}
+        dylint-cache: ${{ github.job == 'lint' }}
+        dylint-toolchain: nightly-2026-11-13
+        cargo-dylint-version: 6.6.0
+        dylint-link-version: 6.6.0

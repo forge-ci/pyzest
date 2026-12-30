@@ -7,8 +7,10 @@ gates:
   rust/all/lint: {lane: lint}
   python/all/static: {lane: lint}
   general/all/shell: {lane: lint}
+  rust/all/cross-dylint: {lane: lint}
 jobs:
   ci.yml:lint:
     - rust/all/lint
+    - rust/all/cross-dylint
     - python/all/static
     - general/all/shell

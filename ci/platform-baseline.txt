@@ -1,0 +1,33 @@
+conformance/harness/real.py	os.name	0
+launcher/src/pyzest/__init__.py	'/proc/self/cgroup'	0
+launcher/src/pyzest/__init__.py	'/sys/fs/cgroup'	0
+launcher/src/pyzest/__init__.py	hasattr(os, 'sched_getaffinity')	0
+launcher/src/pyzest/__init__.py	os.sched_getaffinity	0
+launcher/src/pyzest/__init__.py	sys.platform	0
+python/rustest/_boot.py	sys.platform	0
+python/rustest/_deps.py	os.name	0
+python/rustest/_deps.py	os.name	1
+python/rustest/_deps.py	platform.uname	0
+python/rustest/_deps_fingerprint.py	sys.platform	0
+python/rustest/_fallback.py	sys.platform	0
+python/rustest/_progress.py	from ctypes import wintypes	0
+python/rustest/_progress.py	import ctypes	0
+python/rustest/_progress.py	sys.platform	0
+python/rustest/_progress.py	sys.platform	1
+python/rustest/_pytest_report.py	os.name	0
+python/rustest/_watch.py	import msvcrt	0
+python/rustest/_watch.py	import msvcrt	1
+python/rustest/_watch.py	import termios	0
+python/rustest/_watch.py	import termios	1
+python/rustest/_watch.py	sys.platform	0
+python/rustest/_watch.py	sys.platform	1
+python/rustest/_watch.py	sys.platform	2
+python/rustest/_worker.py	sys.platform	0
+python/rustest/cli.py	sys.platform	0
+python/rustest/core.py	sys.platform	0
+tests/test_asyncio.py	sys.platform	0
+tests/test_monkeypatch_vs_patch.py	sys.platform	0
+tests/test_monkeypatch_vs_patch.py	sys.platform	1
+tests/test_skip.py	sys.platform	0
+tests/test_skip.py	sys.platform	1
+tests/test_skip.py	sys.platform	2
