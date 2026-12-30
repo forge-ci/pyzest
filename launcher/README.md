@@ -3,7 +3,7 @@
 **Put some zests into your tests!**
 
 PyZest is a Forge-CI fork of [Rustest](https://github.com/Apex-Engineers-Inc/rustest).
-Version 0.2.1 bundles the optimized PyZest engine. It defaults to
+Version 0.2.2 bundles the optimized PyZest engine. It defaults to
 automatic worker selection and skips speculative worker startup. It runs Python
 tests using Rustest's pytest compatibility layer and pytest fallback.
 
