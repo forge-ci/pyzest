@@ -1,14 +1,41 @@
 """Native rehearsal for the installed launchers and checkout-built engine."""
 
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
-import sysconfig
 
 
 def run(*command: str) -> None:
     subprocess.run(command, check=True)
+
+
+def build_launcher() -> Path:
+    """Use the build's own artifact path, including any target triple and suffix."""
+    output = subprocess.check_output(
+        [
+            "soldr",
+            "cargo",
+            "build",
+            "--locked",
+            "-p",
+            "pyzest",
+            "-j",
+            "2",
+            "--message-format=json-render-diagnostics",
+        ],
+        encoding="utf-8",
+    )
+    (binary,) = (
+        Path(event["executable"])
+        for event in map(json.loads, output.splitlines())
+        if event["reason"] == "compiler-artifact"
+        and event["target"]["name"] == "pyzest"
+        and event["executable"]
+    )
+    print(f"Testing launcher at {binary}", flush=True)
+    return binary.resolve(strict=True)
 
 
 def main() -> None:
@@ -23,10 +50,7 @@ def main() -> None:
         ("DYLD_LIBRARY_PATH", lib),
     ):
         os.environ[key] = os.pathsep.join(filter(None, [directory, os.environ.get(key)]))
-    run("soldr", "cargo", "build", "--locked", "-p", "pyzest", "-j", "2")
-    suffix = sysconfig.get_config_var("EXE") or ""
-    binary = Path("target", "debug", f"pyzest{suffix}").absolute()
-    os.environ["PYZEST_BINARY"] = str(binary)
+    os.environ["PYZEST_BINARY"] = str(build_launcher())
     run(
         "uv",
         "run",
