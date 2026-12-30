@@ -13,7 +13,10 @@ import pyzest
 
 class LauncherTest(unittest.TestCase):
     def test_precedence(self):
-        with patch.dict(os.environ, {}, clear=True), patch.object(pyzest, "_auto_workers", return_value=3):
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch.object(pyzest, "_auto_workers", return_value=3),
+        ):
             self.assertEqual(pyzest.worker_args([]), ["-n", "3"])
             os.environ["PYZEST_WORKERS"] = "1"
             self.assertEqual(pyzest.worker_args([]), ["-n", "1"])

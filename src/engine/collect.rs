@@ -4987,7 +4987,8 @@ mod tests {
         let tmp = tree(&[("test_m.py", &module("a")), ("sub/test_n.py", &module("n"))]);
         let id = |path: &str| (path.to_string(), true);
         let whole = |path: &str| (path.to_string(), false);
-        let cases: Vec<(&[&str], Vec<(String, bool)>)> = vec![
+        type DiscoveryCase<'a> = (&'a [&'a str], Vec<(String, bool)>);
+        let cases: Vec<DiscoveryCase<'_>> = vec![
             (&["test_m.py::test_a"], vec![id("test_m.py")]),
             // `.` was walked through to reach test_m.py, so it yields nothing.
             (&["test_m.py::test_a", "."], vec![id("test_m.py")]),
@@ -5134,7 +5135,7 @@ mod tests {
         write_file(&tmp.path().join("notes.dat"), "hi\n");
 
         let path = tmp.path().join("notes.dat");
-        let err = discover_default(tmp.path(), &[path.clone()]).unwrap_err();
+        let err = discover_default(tmp.path(), std::slice::from_ref(&path)).unwrap_err();
         assert!(
             matches!(&err, CollectError::NoCollectors(reported) if reported == &path),
             "unexpected error: {err}"
@@ -5240,7 +5241,7 @@ mod tests {
         let path = tmp.path().join("guide.md");
         write_file(&path, "```python\nassert True\n```\n");
 
-        let err = discover(tmp.path(), &[path.clone()], false).unwrap_err();
+        let err = discover(tmp.path(), std::slice::from_ref(&path), false).unwrap_err();
         assert!(
             matches!(&err, CollectError::NoCollectors(reported) if reported == &path),
             "unexpected error: {err}"

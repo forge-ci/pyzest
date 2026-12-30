@@ -77,3 +77,19 @@ tempfile = "3"
 codegen-units = 1
 lto = true
 opt-level = "s"
+
+[workspace]
+members = ["launcher"]
+resolver = "2"
+
+[workspace.metadata.soldr]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"]
+
+[workspace.metadata.soldr.lint]
+steps = ["fmt", "clippy"]
+extra = [
+    ["uv", "run", "--no-project", "--with", "shellcheck-py==0.11.0.1", "shellcheck", "-S", "warning", "ci/check.sh", "ci/lint.sh"],
+    ["uv", "run", "--no-sync", "ruff", "check", "python/rustest", "launcher/src", "ci", "launcher/check.py"],
+    ["uv", "run", "--no-sync", "ruff", "format", "--check", "python/rustest", "launcher/src", "ci", "launcher/check.py"],
+    ["uv", "run", "--no-sync", "ty", "check", "--extra-search-path", "launcher/src", "python/rustest", "launcher/src", "ci", "launcher/check.py"],
+]
