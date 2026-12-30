@@ -4,7 +4,6 @@ import ast
 import os
 import sys
 
-
 _CONFIG = frozenset(
     (
         "conftest.py",
