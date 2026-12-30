@@ -324,26 +324,22 @@ pub fn static_pass_cached(
 
     // One entry per *directory*, because the chain is identical for every file in it and
     // analysing it is the expensive half (it reads and parses every conftest above the file).
+    let mut conftests =
+        ConftestPlan::new(rootdir, &shadows, ChainRule::Collection, cache.is_some());
     let mut dirs: HashMap<PathBuf, DirState> = HashMap::new();
     for path in targets {
         let Some(dir) = path.parent() else { continue };
         if dirs.contains_key(dir) {
             continue;
         }
-        let chain = read_conftest_chain(dir, rootdir);
-        let verdict = chain_is_static(&chain, &shadows, ChainRule::Collection);
-        let shard = cache.as_ref().map(|cache| {
-            cache.load_dir(
-                &relative_posix(dir, rootdir),
-                digest_of_chain(
-                    chain
-                        .iter()
-                        .map(|source| (source.rel.as_str(), source.bytes.as_deref())),
-                ),
-            )
-        });
+        let (verdict, digest) = conftests.inspect(dir);
+        let shard = cache
+            .as_ref()
+            .map(|cache| cache.load_dir(&relative_posix(dir, rootdir), digest));
         let _ = dirs.insert(dir.to_path_buf(), DirState { verdict, shard });
     }
+
+    drop(conftests);
 
     // Parallel because it is embarrassingly so — one file, one parse, no shared mutable state
     // — and because a fully-static tree spawns no processes at all, so this pass is the entire
@@ -468,22 +464,16 @@ fn rewrite_plan_with(
     // cannot drift from the manifest cache it is keyed against.
     let cache = ManifestCache::open(config, &shadowable_names(&shadows));
 
-    let mut chains: HashMap<PathBuf, (Result<(), Dynamic>, crate::engine::manifest_cache::Digest)> =
-        HashMap::new();
+    let mut conftests = ConftestPlan::new(rootdir, &shadows, ChainRule::Rewrite, true);
+    let mut chains = HashMap::new();
     for path in targets {
         let Some(dir) = path.parent() else { continue };
         if chains.contains_key(dir) {
             continue;
         }
-        let chain = read_conftest_chain(dir, rootdir);
-        let verdict = chain_is_static(&chain, &shadows, ChainRule::Rewrite);
-        let digest = digest_of_chain(
-            chain
-                .iter()
-                .map(|source| (source.rel.as_str(), source.bytes.as_deref())),
-        );
-        let _ = chains.insert(dir.to_path_buf(), (verdict, digest));
+        let _ = chains.insert(dir.to_path_buf(), conftests.inspect(dir));
     }
+    drop(conftests);
 
     let dir = enabled
         .then_some(config.cache_dir.as_path())
@@ -898,16 +888,98 @@ pub struct ConftestSource {
     bytes: Option<Vec<u8>>,
 }
 
+#[cfg(test)]
+thread_local! {
+    static CONFTEST_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn read_conftest(path: &Path, rootdir: &Path) -> ConftestSource {
+    #[cfg(test)]
+    CONFTEST_READS.set(CONFTEST_READS.get() + 1);
+    ConftestSource {
+        path: path.to_path_buf(),
+        rel: relative_posix(path, rootdir),
+        bytes: std::fs::read(path).ok(),
+    }
+}
+
 /// Read every conftest that applies to `dir`, outermost first.
 pub fn read_conftest_chain(dir: &Path, rootdir: &Path) -> Vec<ConftestSource> {
     conftest_chain(dir, rootdir)
-        .into_iter()
-        .map(|path| {
-            let rel = relative_posix(&path, rootdir);
-            let bytes = std::fs::read(&path).ok();
-            ConftestSource { path, rel, bytes }
-        })
+        .iter()
+        .map(|path| read_conftest(path, rootdir))
         .collect()
+}
+
+type ChainDecision = (Result<(), Dynamic>, crate::engine::manifest_cache::Digest);
+
+// A directory with one-off inputs should not pin many MiB across unrelated chains.
+const MAX_CONFTEST_BYTES: usize = 1024 * 1024;
+type PlannedConftest = (ConftestSource, Option<Result<(), Dynamic>>);
+
+/// One planning pass only. The root, shadow set and rule never change within a
+/// pass, so lexical paths identify inputs without merging symlink spellings.
+struct ConftestPlan<'a> {
+    rootdir: &'a Path,
+    shadows: &'a HashSet<String>,
+    rule: ChainRule,
+    hash: bool,
+    retained_bytes: usize,
+    sources: HashMap<PathBuf, PlannedConftest>,
+    decisions: HashMap<Vec<PathBuf>, ChainDecision>,
+}
+
+impl<'a> ConftestPlan<'a> {
+    fn new(rootdir: &'a Path, shadows: &'a HashSet<String>, rule: ChainRule, hash: bool) -> Self {
+        Self {
+            rootdir,
+            hash,
+            shadows,
+            rule,
+            retained_bytes: 0,
+            sources: HashMap::new(),
+            decisions: HashMap::new(),
+        }
+    }
+
+    fn inspect(&mut self, dir: &Path) -> ChainDecision {
+        let paths = conftest_chain(dir, self.rootdir);
+        if let Some(decision) = self.decisions.get(&paths) {
+            return decision.clone();
+        }
+        let mut verdict = Ok(());
+        for path in &paths {
+            let (source, result) = self.sources.entry(path.clone()).or_insert_with(|| {
+                let source = read_conftest(path, self.rootdir);
+                self.retained_bytes += source.bytes.as_ref().map_or(0, Vec::capacity);
+                (source, None)
+            });
+            if verdict.is_ok() {
+                verdict = result
+                    .get_or_insert_with(|| {
+                        chain_is_static(std::slice::from_ref(source), self.shadows, self.rule)
+                    })
+                    .clone();
+            }
+        }
+        let digest = if self.hash {
+            digest_of_chain(paths.iter().map(|path| {
+                let source = &self.sources[path].0;
+                (source.rel.as_str(), source.bytes.as_deref())
+            }))
+        } else {
+            Default::default()
+        };
+        // As before, a single chain must fit in memory. Bound how much
+        // source data can survive between directories on a large tree.
+        if self.retained_bytes > MAX_CONFTEST_BYTES {
+            self.sources.clear();
+            self.retained_bytes = 0;
+        }
+        let decision = (verdict, digest);
+        let _ = self.decisions.insert(paths, decision.clone());
+        decision
+    }
 }
 
 /// What a caller needs from a conftest chain.
@@ -3950,6 +4022,76 @@ class TestBox:
             Reason::StemCollision
         );
         assert!(outcomes[2].is_ok());
+    }
+
+    #[test]
+    fn conftest_source_limit_preserves_distinct_linked_paths() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let root = tmp.path();
+        let a = root.join("a");
+        let b = root.join("b");
+        std::fs::create_dir(&a).unwrap();
+        std::fs::create_dir(&b).unwrap();
+        std::fs::write(a.join("conftest.py"), "x = 1").unwrap();
+        std::fs::hard_link(a.join("conftest.py"), b.join("conftest.py")).unwrap();
+        let shadows = no_shadows();
+        let mut plan = ConftestPlan::new(root, &shadows, ChainRule::Rewrite, true);
+        let first = plan.inspect(&a);
+        assert!(first.0.is_ok());
+        plan.retained_bytes = MAX_CONFTEST_BYTES;
+        assert_ne!(first.1, plan.inspect(&b).1);
+        assert!(plan.sources.is_empty());
+        assert_eq!(first, plan.inspect(&a));
+    }
+
+    #[test]
+    fn shared_ancestor_is_read_once_per_plan() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let root = tmp.path();
+        let parent = root.join("conftest.py");
+        std::fs::write(&parent, "x = 1\n").unwrap();
+        let targets = ["a/test_a.py", "b/test_b.py", "a/nested/test_c.py"].map(|name| {
+            let path = root.join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "def test_one(): pass\n").unwrap();
+            path
+        });
+        let nested = root.join("a/conftest.py");
+        std::fs::write(&nested, "x = 2\n").unwrap();
+        CONFTEST_READS.set(0);
+        let (outcomes, _) = cached_pass(&targets, root, &config());
+        assert!(outcomes.iter().all(Result::is_ok));
+        assert_eq!(CONFTEST_READS.get(), 2);
+        CONFTEST_READS.set(0);
+        let rewrite = || rewrite_plan(&targets, root, &config(), false);
+        let first = rewrite();
+        assert!(first.iter().all(Option::is_some));
+        assert_eq!(CONFTEST_READS.get(), 2);
+        let stamp = nested.metadata().unwrap().modified().unwrap();
+        std::fs::write(&nested, "x = 3\n").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&nested)
+            .unwrap()
+            .set_modified(stamp)
+            .unwrap();
+        let edited = rewrite();
+        assert_ne!(edited[0], first[0]);
+        assert_eq!(edited[1], first[1]);
+        assert_ne!(edited[2], first[2]);
+        let moved = root.join("inactive.py");
+        std::fs::rename(&nested, &moved).unwrap();
+        let without = rewrite();
+        assert_ne!(without[0], edited[0]);
+        assert_eq!(without[1], edited[1]);
+        std::fs::rename(&moved, &nested).unwrap();
+        assert_eq!(edited, rewrite());
+        std::fs::write(&parent, "def pytest_configure(config): pass\n").unwrap();
+        let (outcomes, _) = cached_pass(&targets, root, &config());
+        assert!(outcomes
+            .iter()
+            .all(|o| o.as_ref().unwrap_err().reason == Reason::Hooks));
+        assert!(rewrite().iter().all(Option::is_some));
     }
 
     // -- the manifest cache ----------------------------------------------
