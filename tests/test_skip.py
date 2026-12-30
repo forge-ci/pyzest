@@ -1,5 +1,6 @@
 """Test file with skip decorators."""
 
+from rustest import platforms as _host
 import pytest
 
 from rustest import skip_decorator as skip, parametrize
@@ -69,8 +70,7 @@ def test_static_skip():
 
 def test_skipif_true():
     """Test that is skipped due to condition."""
-    import sys
-    if sys.platform.startswith("linux") or sys.platform.startswith("darwin") or sys.platform.startswith("win"):
+    if _host.host_tag().startswith(("linux", "darwin", "win")):
         pytest.skip("Skipped on all platforms for testing")  # ty: ignore[invalid-argument-type, too-many-positional-arguments]
 
 

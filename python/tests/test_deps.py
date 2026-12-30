@@ -16,6 +16,8 @@ project's are; a file newer than the worker is its own, tested, uncacheable case
 
 from __future__ import annotations
 
+from rustest import platforms as _host
+from . import platforms as native
 import importlib
 import importlib.metadata
 import importlib.util
@@ -775,14 +777,6 @@ def _mmap() -> None:
     mmap.mmap(-1, 16).close()
 
 
-def _ctypes() -> None:
-    import ctypes
-    import ctypes.util
-
-    library = ctypes.util.find_library("c") or ctypes.util.find_library("msvcrt")
-    _ = ctypes.CDLL(library)
-
-
 _UNCACHEABLE_CASES = {
     "subprocess.run": (
         lambda: subprocess.run([sys.executable, "-c", "pass"], check=False),
@@ -794,7 +788,7 @@ _UNCACHEABLE_CASES = {
     "socket.getaddrinfo": (lambda: socket.getaddrinfo("localhost", 80), "network"),
     "urllib": (_urlopen, "network"),
     "mmap": (_mmap, "native code (mmap)"),
-    "ctypes": (_ctypes, "native code (ctypes)"),
+    "ctypes": (native.load_library, "native code (ctypes)"),
 }
 
 
@@ -808,11 +802,9 @@ def test_an_event_that_cannot_be_an_input_makes_the_test_uncacheable(name: str) 
     assert any(reason in r for r in rec.reasons), rec.reasons
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="the Windows registry")
+@pytest.mark.skipif(_host.host_tag() != "win32", reason="the Windows registry")
 def test_the_windows_registry_is_uncacheable() -> None:
-    import winreg
-
-    rec = record(lambda: winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment")))  # ty: ignore[missing-attribute]
+    rec = record(native.read_registry)
     assert not rec.cacheable and any("registry" in r for r in rec.reasons)
 
 
@@ -1964,15 +1956,13 @@ def test_a_sleep_event_is_the_clock_on_every_version() -> None:
 
 
 def test_machine_identity_routes() -> None:
-    import platform
-
-    for route in (socket.gethostname, platform.node, platform.system, platform.uname):
+    for route in (socket.gethostname, *native.identity_routes()):
         rec = record(route)
         assert not rec.cacheable, route  # an audit event, or `platform.uname` being started
         assert any("machine's identity" in r for r in rec.reasons), (route, rec.reasons)
 
 
-@pytest.mark.skipif(os.name == "nt", reason="os.uname is POSIX only")
+@pytest.mark.skipif(_host.windows(), reason="os.uname is POSIX only")
 def test_a_hostname_file_read_is_a_file_dependency() -> None:
     hostname = Path("/etc/hostname")
     if not hostname.is_file():
@@ -1981,10 +1971,10 @@ def test_a_hostname_file_read_is_a_file_dependency() -> None:
     assert rec.cacheable and "/etc/hostname" in keys(rec, "file")
 
 
-@pytest.mark.skipif(os.name == "nt", reason="os.uname is POSIX only")
+@pytest.mark.skipif(_host.windows(), reason="os.uname is POSIX only")
 def test_hole_os_uname_is_invisible_on_posix() -> None:
     """A C function with no audit event: the one route to the node name that is not caught."""
-    assert record(os.uname).cacheable
+    assert record(native.uname).cacheable
 
 
 def test_the_machines_identity_is_uncacheable() -> None:
@@ -2011,7 +2001,7 @@ def test_hole_the_raw_environment_dict_is_invisible(monkeypatch: pytest.MonkeyPa
     assert not keys(rec, "env")
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="os.environb is POSIX only")
+@pytest.mark.skipif(_host.host_tag() == "win32", reason="os.environb is POSIX only")
 def test_os_environb_reads_are_recorded_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("RUSTEST_DEPS_BYTES", "a")
     rec = record(lambda: os.environb.get(b"RUSTEST_DEPS_BYTES"))

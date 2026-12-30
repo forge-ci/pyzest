@@ -12,12 +12,14 @@ PROBES = {
     "os.sched_getaffinity",
     "os.uname",
     "os.fork",
+    "os.execv",
+    "os.killpg",
     "platform.system",
     "platform.machine",
     "platform.uname",
     "ctypes.windll",
 }
-ROOTS = ("launcher", "python/rustest", "tests", "ci", "conformance/harness", "conformance/tests")
+ROOTS = ("launcher", "python", "tests", "ci", "conformance/harness", "conformance/tests")
 
 
 def os_path(name: str) -> str:
@@ -72,8 +74,6 @@ def inventory() -> list[str]:
 
 if __name__ == "__main__":
     actual = inventory()
-    expected = Path("ci/platform-baseline.txt").read_text().splitlines()
-    if actual != expected:
-        for hit in sorted(set(expected) ^ set(actual)):
-            print("new" if hit in actual else "stale", hit)
-        raise SystemExit("Platform inventory changed. Move new probes into platforms/.")
+    if actual:
+        print(*actual, sep="\n")
+        raise SystemExit("Move host probes into the declared platforms package.")

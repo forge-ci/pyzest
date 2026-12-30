@@ -7,6 +7,7 @@ surface from ``rust.run`` promptly and leave no worker process behind.
 
 from __future__ import annotations
 
+from .platforms import alive as _alive
 import json
 import os
 import sys
@@ -226,29 +227,6 @@ def _slow_tree(root: Path) -> tuple[Path, Path, Path]:
         )
         write(tree / f"test_slow_{index}.py", _SLOW.format(pids=os.fspath(pids), tests=tests))
     return tree, pids, ran
-
-
-def _alive(pid: int) -> bool:
-    if sys.platform == "win32":
-        import ctypes
-
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
-        if not handle:
-            return False
-        try:
-            code = ctypes.c_ulong()
-            _ = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
-            return code.value == 259  # STILL_ACTIVE
-        finally:
-            _ = kernel32.CloseHandle(handle)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
 
 
 @pytest.mark.parametrize("error", [RuntimeError("the renderer broke"), KeyboardInterrupt()])

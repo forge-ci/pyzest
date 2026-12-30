@@ -7,6 +7,7 @@ hashing, listing fingerprints, import *resolution*, the session prefix, :class:`
 
 from __future__ import annotations
 
+from rustest import platforms as _host
 import hashlib
 import importlib.machinery
 import importlib.metadata
@@ -348,7 +349,7 @@ def session_prefix(
     parts = {
         "rustest": version,
         "rustest_build": _blake("\n".join(build).encode()),
-        "python": f"{sys.version}|{sys.implementation.cache_tag}|{sys.platform}",
+        "python": f"{sys.version}|{sys.implementation.cache_tag}|{_host.host_tag()}",
         "flags": (
             f"{flags.optimize}{flags.dev_mode}{flags.utf8_mode}{flags.safe_path}"
             f"{flags.bytes_warning}{sys.warnoptions!r}"

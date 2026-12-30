@@ -5,7 +5,6 @@ extern crate rustc_errors;
 extern crate rustc_span;
 extern crate rustc_structures;
 
-mod baseline;
 mod scan;
 
 use std::path::{Path, PathBuf};
@@ -74,18 +73,7 @@ impl EarlyLintPass for PlatformBoundary {
         };
         let (violations, _) =
             scan::scan_crate_with(&root, owner_library, &known_guest, &scan::read_file);
-        // Existing debt recorded in the migration baseline is reported by the
-        // repository gate, which also rejects stale entries; only hits beyond
-        // it fail here. Outside this repository nothing is baselined.
-        let baselined = baseline::parse(baseline::BASELINE).expect("valid baseline");
-        let keyed = match baseline::repository_root_of(&root) {
-            Some(repository) => baseline::keyed(&violations, &repository),
-            None => violations.iter().map(|v| (v, Default::default())).collect(),
-        };
-        for (violation, key) in keyed {
-            if baselined.contains(&key) {
-                continue;
-            }
+        for violation in violations {
             let span = violation_span(cx, &violation).unwrap_or(krate.spans.inner_span);
             let detail = format!("{} `{}`", violation.kind, violation.construct);
             cx.opt_span_lint(
@@ -189,17 +177,17 @@ fn violation_span(cx: &EarlyContext<'_>, violation: &scan::Violation) -> Option<
 }
 
 #[test]
-fn migration_inventory() {
+fn all_product_roots_are_clean() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
         .unwrap();
-    let mut actual = Vec::new();
-    for file in ["src/lib.rs", "launcher/src/main.rs"] {
-        let violations = scan::scan_crate(&root.join(file), false, &scan::read_file);
-        for (_, key) in baseline::keyed(&violations, &root) {
-            actual.push(key);
-        }
+    for (file, owner) in [
+        ("src/lib.rs", false),
+        ("launcher/src/main.rs", false),
+        ("crates/private/pyzest-platform/src/lib.rs", true),
+    ] {
+        let violations = scan::scan_crate(&root.join(file), owner, &scan::read_file);
+        assert!(violations.is_empty(), "{file}: {violations:#?}");
     }
-    baseline::check(&actual, baseline::BASELINE).unwrap();
 }

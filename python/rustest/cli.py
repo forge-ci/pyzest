@@ -10,6 +10,7 @@ naming the change rather than being swallowed by ``nargs="*"`` as a path, which 
 
 from __future__ import annotations
 
+from rustest import platforms as _host
 import argparse
 import contextlib
 import os
@@ -779,7 +780,7 @@ def _watch_main(args: argparse.Namespace, paths: list[str], resolved: dict[str, 
         return 4
     color = _progress.use_color(sys.stdout, args.color)  # switches ANSI on for a Windows console
     # the screen clear needs escape codes even when colour is off (a legacy console may lack them)
-    escapes = color or sys.platform != "win32" or _progress._enable_vt(sys.stdout)
+    escapes = color or not _host.windows() or _progress._enable_vt(sys.stdout)
     cwd = os.getcwd()
     rootdir = str(resolved.get("rootdir") or cwd)
     norecursedirs = [str(p) for p in resolved.get("norecursedirs", [])]

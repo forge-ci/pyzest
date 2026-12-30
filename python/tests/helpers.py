@@ -17,43 +17,18 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _INSTALLED = False
 
 
-def _candidate_maturin_commands() -> list[list[str]]:
-    manifest = PROJECT_ROOT / "pyproject.toml"
-    return [
-        [
-            "uv",
-            "run",
-            "maturin",
-            "develop",
-            "--manifest-path",
-            os.fspath(manifest),
-            "--quiet",
-        ],
-        [sys.executable, "-m", "maturin", "develop", "--quiet"],
-        ["maturin", "develop", "--quiet"],
-    ]
-
-
 def _run_maturin_develop() -> bool:
-    errors: list[str] = []
-    for command in _candidate_maturin_commands():
-        try:
-            _ = subprocess.run(command, cwd=PROJECT_ROOT, check=True, capture_output=True)
-            return True
-        except FileNotFoundError:
-            errors.append(f"missing executable: {' '.join(command)}")
-        except subprocess.CalledProcessError as exc:
-            stderr = exc.stderr.decode(errors="ignore") if exc.stderr else ""
-            errors.append(
-                "command failed: "
-                + " ".join(command)
-                + (f"\nstderr:\n{stderr.strip()}" if stderr else "")
-            )
-    message = "; ".join(errors)
-    _ = warnings.warn(
-        "Unable to run `maturin develop`; falling back to importing the in-repo sources. " + message
-    )
-    return False
+    try:
+        _ = subprocess.run(
+            ["soldr", "maturin", "develop", "--locked", "--quiet"],
+            cwd=PROJECT_ROOT,
+            env=dict(os.environ, VIRTUAL_ENV=sys.prefix),
+            check=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+        _ = warnings.warn(f"Unable to run soldr maturin develop: {exc}")
+        return False
+    return True
 
 
 def ensure_develop_installed() -> None:
