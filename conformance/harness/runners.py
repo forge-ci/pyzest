@@ -520,11 +520,14 @@ def run_rustest_run(case_dir: Path, args: list[str]) -> FullRunResult:
             [sys.executable, "-m", "rustest", "--report-json", str(report_path), *args],
             work,
         )
-        if not report_path.exists():
+        # A fallback diagnostic without a completed session cannot be graded.
+        data: dict[str, Any] = (
+            json.loads(report_path.read_text(encoding="utf-8")) if report_path.exists() else {}
+        )
+        if not data or data.get("report_incomplete"):
             raise RuntimeError(
                 f"rustest wrote no report (exit {proc.returncode}): {proc.stderr[-500:]}"
             )
-        data: dict[str, Any] = json.loads(report_path.read_text(encoding="utf-8"))
     summary = cast("dict[str, int]", data["summary"])
     tests: list[dict[str, Any]] = data["tests"]
     collection_errors: list[dict[str, Any]] = data["collection_errors"]

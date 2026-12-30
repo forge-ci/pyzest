@@ -78,6 +78,7 @@ if TYPE_CHECKING:
         stopped_early: NotRequired[bool]
         session_exit: NotRequired[str]
         pytest_fallback: NotRequired[list[str]]
+        report_incomplete: NotRequired[bool]
         discarded: NotRequired[int]
         terminal_summary: NotRequired[list[list[object]]]
         notes: NotRequired[list[str]]

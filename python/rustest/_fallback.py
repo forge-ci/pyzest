@@ -728,6 +728,7 @@ def _deliver(
         report: _RunReport = {
             "version": 2,
             "exit_code": code,
+            "report_incomplete": True,
             "rootdir": Path.cwd().as_posix(),
             "summary": {
                 "total": 0,
