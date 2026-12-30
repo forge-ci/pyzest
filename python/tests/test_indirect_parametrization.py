@@ -160,14 +160,17 @@ def test_an_indirect_fixture_receives_request_param(tmp_path: Any) -> None:
 def test_the_manifest_reports_an_indirect_name_as_a_fixture() -> None:
     """`_fixture_names` subtracts only the *direct* parametrized names, because an indirect
     one really is resolved through a fixture — that is pytest's ``fixturenames``."""
-    from rustest._worker import _fixture_names
+    from rustest._worker import _fixture_names, _requested_argnames
 
     @parametrize("routed,plain", [(1, 2)], indirect=["routed"])
     def test_x(routed: int, plain: int, tmp_path: Any) -> None:
         pass
 
     direct = frozenset({"plain"})
-    assert _fixture_names(test_x, "test_x", None, direct) == ["routed", "tmp_path"]
+    assert _fixture_names(_requested_argnames(test_x, "test_x", None), direct) == [
+        "routed",
+        "tmp_path",
+    ]
 
 
 def test_class_level_indirect_reaches_the_methods() -> None:

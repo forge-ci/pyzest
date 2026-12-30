@@ -2104,3 +2104,27 @@ def test_duplicate_id_allocation_tracks_only_live_collisions() -> None:
     count = 256
     assert _unique_parameterset_ids([Tracked("x")] * count) == [f"x{i}" for i in range(count)]
     assert probes < 20 * count
+
+
+def test_collect_reads_signature_once_per_function(tmp_path: Path) -> None:
+    import inspect
+    from unittest.mock import patch
+
+    with patch.object(inspect, "signature", wraps=inspect.signature) as signature:
+        entries = collect_source(
+            tmp_path,
+            "test_once.py",
+            """
+            from rustest import parametrize
+            @parametrize("x", [1, 2, 3])
+            def test_once(x, tmp_path, optional=False): pass
+            """,
+        )
+    assert [entry["fixtures"] for entry in entries] == [["tmp_path"]] * 3
+    assert (
+        sum(
+            getattr(call.args[0], "__name__", "") == "test_once"
+            for call in signature.call_args_list
+        )
+        == 1
+    )
