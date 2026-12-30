@@ -13,9 +13,8 @@ def _auto_workers() -> int:
     return _host_limit(count)
 
 
-def worker_args(args: list[str]) -> list[str]:
-    """Select a positive width before Rustest starts any workers."""
-    count = os.environ.get("PYZEST_WORKERS", "auto")
+def parse_worker_args(args: list[str], count: str = "auto") -> tuple[str, list[str]]:
+    """Return the requested width and remaining arguments before host sizing."""
     rest = []
     it = iter(args)
     for arg in it:
@@ -30,6 +29,12 @@ def worker_args(args: list[str]) -> list[str]:
             count = arg[2:].removeprefix("=")
         else:
             rest.append(arg)
+    return count, rest
+
+
+def worker_args(args: list[str]) -> list[str]:
+    """Select a positive width before Rustest starts any workers."""
+    count, rest = parse_worker_args(args, os.environ.get("PYZEST_WORKERS", "auto"))
     if count in ("auto", "logical"):
         count = str(_auto_workers())
     if not count.isascii() or not count.isdecimal() or int(count) < 1:
