@@ -8,7 +8,6 @@ import io
 from typing import override
 
 import pytest
-
 from rustest import _progress
 from rustest._progress import use_color
 

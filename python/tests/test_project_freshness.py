@@ -2,10 +2,10 @@
 
 import json
 import os
-from pathlib import Path
 import py_compile
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 

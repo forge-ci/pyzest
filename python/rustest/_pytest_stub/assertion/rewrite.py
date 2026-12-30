@@ -9,7 +9,6 @@ does not have.
 
 import warnings
 
-
 warnings.warn(
     "Importing from _pytest.assertion.rewrite is not recommended. "
     "It is pytest's private API; rustest rewrites assertions with its own hook.",

@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from rustest._code import Code, Source, Traceback, TracebackEntry, getstatementrange_ast
 
 try:

@@ -174,7 +174,6 @@ import ast
 import contextlib
 import importlib.machinery
 import os
-from rustest import platforms as _host
 import sys
 import threading
 import time
@@ -183,6 +182,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final, NamedTuple, cast
 
+from rustest import platforms as _host
+
 from ._deps_fingerprint import (
     ABSENT,
     CODE,
@@ -190,6 +191,7 @@ from ._deps_fingerprint import (
     FILE,
     IMPORT,
     LISTING,
+    STDLIB,
     Dep,
     Prefix,
     Record,
@@ -200,12 +202,11 @@ from ._deps_fingerprint import (
     affected_by_paths,
     digest_file,
     digest_listing,
-    STDLIB,
     import_key,
+    merge,
     opaque_fingerprint,
     path_id,
     resolve,
-    merge,
     session_prefix,
     stale,
 )

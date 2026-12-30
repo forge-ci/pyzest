@@ -43,7 +43,6 @@ Imported only for ``--watch``, never on the ``import rustest`` path.
 
 from __future__ import annotations
 
-from .platforms.keys import TerminalKeys as TerminalKeys, _Cbreak as _Cbreak, parse_key as parse_key
 import contextlib
 import fnmatch
 import os
@@ -51,6 +50,10 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final, Protocol, TextIO
+
+from .platforms.keys import TerminalKeys as TerminalKeys
+from .platforms.keys import _Cbreak as _Cbreak
+from .platforms.keys import parse_key as parse_key
 
 #: Seconds between rescans while idle, and the quiet period a change must be followed by.
 POLL: Final = 0.3

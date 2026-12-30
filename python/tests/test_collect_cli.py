@@ -26,18 +26,21 @@ the comparison is about collection rather than about rootdir discovery.
 
 from __future__ import annotations
 
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from rustest import cli, core
 
 # The compiled extension is built and installed by `python/tests/__init__.py`, which runs
 # `ensure_develop_installed()` before any test module is imported -- these subprocess tests
 # exercise the real `rust.collect`, not the pure-Python fallback stub.
-from .helpers import clean_env as _clean_env, run as _run, stub_rust_module, write as _write
-from rustest import cli, core
+from .helpers import clean_env as _clean_env
+from .helpers import run as _run
+from .helpers import stub_rust_module
+from .helpers import write as _write
 
 PLAIN_MODULE = """\
 def test_one():

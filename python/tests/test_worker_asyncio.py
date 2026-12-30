@@ -26,17 +26,17 @@ whole-run comparison cannot localise.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable, Generator, Mapping
-from contextlib import contextmanager
-from pathlib import Path
 import sys
-from types import FunctionType
 import textwrap
 import time
 import warnings
+from collections.abc import AsyncGenerator, Callable, Generator, Mapping
+from contextlib import contextmanager
+from pathlib import Path
+from types import FunctionType
 
 import pytest
-
+import rustest._worker as worker
 from rustest._worker import (
     ASYNC_NOT_SUPPORTED_MESSAGE,
     DEFAULT_NAMING,
@@ -53,8 +53,6 @@ from rustest._worker import (
     execute_test,
     handle_init,
 )
-import rustest._worker as worker
-
 
 # ---------------------------------------------------------------------------
 # helpers

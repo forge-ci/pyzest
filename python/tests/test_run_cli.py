@@ -31,24 +31,26 @@ from __future__ import annotations
 
 import io
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest
+from rustest import cli, core
 
 # The compiled extension is built and installed by `python/tests/__init__.py`, which runs
 # `ensure_develop_installed()` before any test module is imported -- these subprocess tests
 # exercise the real `rust.run`, not a pure-Python stub.
 from .helpers import (
     clean_env,
-    make_tree as _tree,
     run,
     stub_rust_module,
 )
-from rustest import cli, core
+from .helpers import (
+    make_tree as _tree,
+)
 
 # pytest's terminal summary line: "1 failed, 2 passed, 1 xfailed in 0.05s".
 _SUMMARY_RE = re.compile(r"(\d+) (passed|failed|skipped|deselected|xfailed|xpassed|errors|error)\b")

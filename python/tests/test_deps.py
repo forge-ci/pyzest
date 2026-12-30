@@ -16,8 +16,6 @@ project's are; a file newer than the worker is its own, tested, uncacheable case
 
 from __future__ import annotations
 
-from rustest import platforms as _host
-from . import platforms as native
 import importlib
 import importlib.metadata
 import importlib.util
@@ -38,9 +36,8 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-
 from rustest import _deps
-from rustest._deps import Recorder as _Recorder
+from rustest import platforms as _host
 from rustest._deps import (
     ABSENT,
     Record,
@@ -50,6 +47,9 @@ from rustest._deps import (
     session_prefix,
     stale,
 )
+from rustest._deps import Recorder as _Recorder
+
+from . import platforms as native
 
 _HOUR_NS = 3_600 * 1_000_000_000
 

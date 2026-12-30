@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 from rich.cells import cell_len
 from rich.console import Console
-
 from rustest._rich_progress import RichProgress, wants_ascii
 
 

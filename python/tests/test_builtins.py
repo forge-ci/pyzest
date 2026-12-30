@@ -12,19 +12,18 @@ pytest (and pytest-mock) source each class is a port of.
 
 from __future__ import annotations
 
-from collections.abc import Generator
-from contextlib import contextmanager
 import json
 import logging
 import os
 import subprocess
 import sys
 import textwrap
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 import pytest
-
 import rustest._builtins as builtins_mod
 import rustest._worker as worker
 from rustest._builtins import (
@@ -41,7 +40,6 @@ from rustest._builtins import (
     _capture_fixture_slot,
     _mk_tmp,
 )
-
 
 # ---------------------------------------------------------------------------
 # capture

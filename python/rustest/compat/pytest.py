@@ -16,33 +16,16 @@ name is one of three things:
 from __future__ import annotations
 
 import enum
-import re
 import os
+import re
 import sys
 import warnings
+from collections.abc import Callable, Iterable
 from pprint import pformat
 from re import Pattern
 from types import GenericAlias
-from collections.abc import Callable, Iterable
-from typing import Any, NoReturn, ParamSpec, TYPE_CHECKING, TypeVar, overload, override
+from typing import TYPE_CHECKING, Any, NoReturn, ParamSpec, TypeVar, overload, override
 
-# Import rustest's actual implementations
-from rustest.decorators import (
-    fixture as _rustest_fixture,
-    parametrize as _rustest_parametrize,
-    SkipMarkDecorator as _SkipMarkDecorator,
-    BareOrFactoryMark as _BareOrFactoryMark,
-    mark as _rustest_mark,
-    raises as _rustest_raises,
-    fail as _rustest_fail,
-    Failed as _rustest_Failed,
-    Skipped as _rustest_Skipped,
-    XFailed as _rustest_XFailed,
-    xfail as _rustest_xfail,
-    skip as _rustest_skip_function,
-    ExceptionInfo,
-    ParameterSet,
-)
 from rustest._builtins import (
     Cache,
     CaptureFixture,
@@ -54,6 +37,48 @@ from rustest._builtins import (
 from rustest._warnings import WarningsRecorder
 from rustest.approx import approx as _rustest_approx
 from rustest.builtin_fixtures import MonkeyPatch
+from rustest.decorators import (
+    BareOrFactoryMark as _BareOrFactoryMark,
+)
+from rustest.decorators import (
+    ExceptionInfo,
+    ParameterSet,
+)
+from rustest.decorators import (
+    Failed as _rustest_Failed,
+)
+from rustest.decorators import (
+    SkipMarkDecorator as _SkipMarkDecorator,
+)
+from rustest.decorators import (
+    Skipped as _rustest_Skipped,
+)
+from rustest.decorators import (
+    XFailed as _rustest_XFailed,
+)
+from rustest.decorators import (
+    fail as _rustest_fail,
+)
+
+# Import rustest's actual implementations
+from rustest.decorators import (
+    fixture as _rustest_fixture,
+)
+from rustest.decorators import (
+    mark as _rustest_mark,
+)
+from rustest.decorators import (
+    parametrize as _rustest_parametrize,
+)
+from rustest.decorators import (
+    raises as _rustest_raises,
+)
+from rustest.decorators import (
+    skip as _rustest_skip_function,
+)
+from rustest.decorators import (
+    xfail as _rustest_xfail,
+)
 
 if TYPE_CHECKING:
     # Bound at run time by `__getattr__`: `_worker` imports this module at its top level.

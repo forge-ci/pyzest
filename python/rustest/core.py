@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from rustest import platforms as _host
 import contextlib
 import io
 import json
@@ -10,6 +9,8 @@ import os
 import sys
 from collections.abc import Callable, Generator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Final, cast
+
+from rustest import platforms as _host
 
 from . import rust
 

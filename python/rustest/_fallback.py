@@ -10,8 +10,6 @@ Imported only when a run is being handed over, never on the ``import rustest`` p
 
 from __future__ import annotations
 
-from rustest import platforms as _host
-from .platforms import process as _process
 import importlib.util
 import os
 import re
@@ -20,8 +18,13 @@ import threading
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Final, cast
 
+from rustest import platforms as _host
+
+from .platforms import process as _process
+
 if TYPE_CHECKING:
     import subprocess
+
     from .core import _RunReport
 
 #: rustest-only flags pytest does not have; the value says whether one is consumed too.

@@ -48,13 +48,13 @@ import warnings
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import (
+    TYPE_CHECKING,
     Any,
     Final,
     Generic,
     NamedTuple,
     Never,
     Protocol,
-    TYPE_CHECKING,
     TypeVar,
     cast,
     override,

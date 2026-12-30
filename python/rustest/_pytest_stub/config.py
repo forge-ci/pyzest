@@ -21,7 +21,6 @@ Or use type hints without importing:
 
 import warnings
 
-
 warnings.warn(
     "Importing from _pytest.config is not recommended. "
     "Use the 'pytestconfig' fixture instead. "

@@ -10,24 +10,22 @@ This module tests the pytest compatibility features including:
 
 from __future__ import annotations
 
-from rustest import platforms as _host
 import sys
-from typing import Any, override
 import warnings
 from pathlib import Path
+from typing import Any, override
 
 import pytest
-
+from rustest import platforms as _host
 from rustest.compat.pytest import (
-    warns,
     deprecated_call,
-    param,
     importorskip,
+    param,
+    warns,
 )
-from rustest.decorators import parametrize, ParameterSet, Failed, _build_cases
+from rustest.decorators import Failed, ParameterSet, _build_cases, parametrize
 
 from .helpers import make_tree, run
-
 
 # =============================================================================
 # Tests for pytest.warns()
@@ -709,14 +707,14 @@ class TestSkipFunction:
 
     def test_skip_function_raises_skipped(self):
         """Test that skip() raises Skipped exception."""
-        from rustest.compat.pytest import skip, Skipped
+        from rustest.compat.pytest import Skipped, skip
 
         with pytest.raises(Skipped):
             skip("Test skipped dynamically")
 
     def test_skip_function_with_reason(self):
         """Test that skip() includes the reason in the exception."""
-        from rustest.compat.pytest import skip, Skipped
+        from rustest.compat.pytest import Skipped, skip
 
         try:
             skip("Custom skip reason")
@@ -753,14 +751,14 @@ class TestXFailFunction:
 
     def test_xfail_function_raises_xfailed(self):
         """Test that xfail() raises XFailed exception."""
-        from rustest.compat.pytest import xfail, XFailed
+        from rustest.compat.pytest import XFailed, xfail
 
         with pytest.raises(XFailed):
             xfail("Test expected to fail")
 
     def test_xfail_function_with_reason(self):
         """Test that xfail() includes the reason in the exception."""
-        from rustest.compat.pytest import xfail, XFailed
+        from rustest.compat.pytest import XFailed, xfail
 
         try:
             xfail("Known bug in backend")
@@ -769,8 +767,9 @@ class TestXFailFunction:
 
     def test_xfail_function_in_conditional(self):
         """Test xfail() in conditional logic."""
-        from rustest.compat.pytest import xfail
         import sys
+
+        from rustest.compat.pytest import xfail
 
         if sys.version_info < (3, 0):  # This is False for us
             xfail("Would fail on Python 2")
@@ -780,7 +779,8 @@ class TestXFailFunction:
 
     def test_xfail_exception_type_exported(self):
         """Test that XFailed exception is exported -- as a `Failed` subclass (finding I4)."""
-        from rustest.compat.pytest import Failed as _Failed, XFailed
+        from rustest.compat.pytest import Failed as _Failed
+        from rustest.compat.pytest import XFailed
 
         assert issubclass(XFailed, _Failed)
         assert issubclass(XFailed, BaseException)
@@ -798,14 +798,14 @@ class TestFailFunction:
 
     def test_fail_function_raises_failed(self):
         """Test that fail() raises Failed exception."""
-        from rustest.compat.pytest import fail, Failed
+        from rustest.compat.pytest import Failed, fail
 
         with pytest.raises(Failed):
             fail("Test failed explicitly")
 
     def test_fail_function_with_reason(self):
         """Test that fail() includes the reason in the exception."""
-        from rustest.compat.pytest import fail, Failed
+        from rustest.compat.pytest import Failed, fail
 
         try:
             fail("Validation error occurred")
@@ -894,8 +894,9 @@ class TestAsyncioDecorator:
 
     def test_asyncio_decorator_on_async_function(self):
         """Test that @mark.asyncio works with async functions."""
-        from rustest.decorators import mark
         import asyncio
+
+        from rustest.decorators import mark
 
         @mark.asyncio
         async def async_test():

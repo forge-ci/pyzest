@@ -114,29 +114,10 @@ traceback filtering — because those distinguish one outcome from another.
 
 from __future__ import annotations
 
-# `asyncio` is deliberately NOT imported here: it costs ~240 ms on the reference machine and
-# a worker pays it N times per run (one process per pool slot) for a suite that may contain
-# no async test at all.  The two functions that need it -- `FixtureRunner.run_coroutine` and
-# `FixtureRunner._close_loop` -- import it in their own bodies, and the only module-scope
-# reference left is the annotation on `self._loop`, which `from __future__ import
-# annotations` never evaluates.  Measured: worker boot 550 ms -> 300 ms.
-from rustest import platforms as _host
-from collections.abc import (
-    Callable,
-    Generator,
-    Iterable,
-    Iterator,
-    Mapping,
-    Sequence,
-    Set as AbstractSet,
-)
 import ast
-from collections import OrderedDict, deque
 import contextlib
-from contextlib import AbstractContextManager
 import contextvars
 import copy
-from dataclasses import dataclass, field, replace
 import fnmatch
 import functools
 import hashlib
@@ -147,7 +128,6 @@ import itertools
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import sys
 import textwrap
@@ -155,6 +135,23 @@ import threading
 import time
 import traceback
 import types
+import unittest
+import warnings
+from collections import OrderedDict, deque
+from collections.abc import (
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
+from collections.abc import (
+    Set as AbstractSet,
+)
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -168,8 +165,14 @@ from typing import (
     cast,
     override,
 )
-import unittest
-import warnings
+
+# `asyncio` is deliberately NOT imported here: it costs ~240 ms on the reference machine and
+# a worker pays it N times per run (one process per pool slot) for a suite that may contain
+# no async test at all.  The two functions that need it -- `FixtureRunner.run_coroutine` and
+# `FixtureRunner._close_loop` -- import it in their own bodies, and the only module-scope
+# reference left is the annotation on `self._loop`, which `from __future__ import
+# annotations` never evaluates.  Measured: worker boot 550 ms -> 300 ms.
+from rustest import platforms as _host
 
 # Run as `python -m rustest._worker`, this module is `__main__`; alias it so a later
 # `import rustest._worker` in this process reuses it instead of executing a second copy.
@@ -6225,7 +6228,9 @@ _ERROR_PHASES: Final = tuple(phase for phase in PHASES if phase != "call")
 # the one exception in :data:`ABORT_EXCEPTIONS` a user's test can raise on purpose.
 from rustest.compat.pytest import Exit as _Exit  # noqa: E402
 from rustest.compat.pytest import UsageError as _UsageError  # noqa: E402
-from rustest.decorators import Failed as _Failed, Skipped as _Skipped, XFailed as _XFailed  # noqa: E402
+from rustest.decorators import Failed as _Failed  # noqa: E402
+from rustest.decorators import Skipped as _Skipped  # noqa: E402
+from rustest.decorators import XFailed as _XFailed  # noqa: E402
 
 #: Exceptions that end the **session** rather than the test: they are re-raised out of every
 #: phase, propagate to :func:`main`, and stop the worker — classifying one would turn it into

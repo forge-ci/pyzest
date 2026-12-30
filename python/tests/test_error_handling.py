@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from rustest import fixture, parametrize, raises
+from rustest.decorators import Failed
 
 from .helpers import ensure_rust_stub
-from rustest import parametrize, fixture, raises
-from rustest.decorators import Failed
 
 ensure_rust_stub()
 

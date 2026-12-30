@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from rustest._worker import PYTEST_FIXTUREDEF_NAMES, PYTEST_FUNCTION_NAMES
 
 from .helpers import make_tree, run

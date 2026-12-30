@@ -1,9 +1,9 @@
 """Check executable Python syntax, including aliases and inactive branches."""
 
 import ast
+import tomllib
 from collections import Counter
 from pathlib import Path
-import tomllib
 
 NATIVE = {"msvcrt", "winreg", "ctypes", "fcntl", "resource", "termios", "pwd", "grp"}
 PROBES = {

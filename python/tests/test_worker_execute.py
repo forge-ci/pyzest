@@ -23,24 +23,24 @@ disagrees is either a worker bug or a documented divergence — never a guess th
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping, Sequence
-from contextlib import contextmanager
 import json
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import textwrap
-from typing import cast, override
 import unittest
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
+from pathlib import Path
+from typing import cast, override
 
 import pytest
-
+import rustest._worker as worker
 from rustest._worker import (
+    DEFAULT_NAMING,
     PROTOCOL_VERSION,
     STATUSES,
-    DEFAULT_NAMING,
     ExecutionPlan,
     FixtureRunner,
     MarkSpec,
@@ -57,7 +57,6 @@ from rustest._worker import (
     reduce_reports,
     report_for_phase,
 )
-import rustest._worker as worker
 
 
 def _stub_outcome(name: str, reason: str) -> BaseException:

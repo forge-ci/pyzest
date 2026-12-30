@@ -26,12 +26,14 @@ and the ``.E`` pytest prints for a pass whose teardown errors (one status per te
 
 from __future__ import annotations
 
-from rustest import platforms as _host
-from .platforms.console import _enable_vt as _enable_vt
 import os
 import sys as sys
 from collections.abc import Container
 from typing import Final, TextIO, cast
+
+from rustest import platforms as _host
+
+from .platforms.console import _enable_vt as _enable_vt
 
 #: engine status -> (``-q``/default letter, ``-v`` word, colour).  pytest's own table.
 _STATUS: Final[dict[str, tuple[str, str, str]]] = {

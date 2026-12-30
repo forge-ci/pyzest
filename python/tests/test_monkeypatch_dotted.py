@@ -21,7 +21,6 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-
 from rustest import builtin_fixtures
 from rustest.builtin_fixtures import MonkeyPatch
 

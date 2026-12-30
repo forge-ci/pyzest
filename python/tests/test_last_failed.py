@@ -19,7 +19,8 @@ from pathlib import Path
 
 import pytest
 
-from .helpers import make_tree as _tree, run as _run
+from .helpers import make_tree as _tree
+from .helpers import run as _run
 
 _A = "def test_x():\n    assert 0\n\n\ndef test_ok():\n    pass\n"
 _B = "def test_b():\n    pass\n"

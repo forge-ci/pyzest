@@ -194,3 +194,12 @@ markers = [
 [tool.pytest_codeblocks]
 # Test Python code blocks in markdown files
 # Use <!--pytest-codeblocks:skip--> HTML comments to skip individual blocks
+
+[tool.basedpyright]
+typeCheckingMode = "basic"
+pythonVersion = "3.12"
+include = ["ci", "launcher/check.py", "launcher/src", "python", "conformance/harness", "conformance/tests"]
+exclude = ["python/rustest/_pytest_stub", "**/__pycache__"]
+extraPaths = ["launcher/src", "python", "ci"]
+venvPath = "."
+venv = ".venv"

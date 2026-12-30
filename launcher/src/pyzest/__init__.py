@@ -3,7 +3,6 @@
 import os
 import sys
 
-
 # The standalone binary prepends these definitions to its Python script.
 if __package__ == "pyzest":
     from .platforms import _host_limit
@@ -41,7 +40,7 @@ def worker_args(args: list[str]) -> list[str]:
 def main() -> int:
     args = sys.argv[1:]
     if args == ["--version"]:
-        print("pyzest 0.1.2")
+        print("pyzest 0.2.0")
         return 0
     if args in (["-h"], ["--help"]):
         print(
@@ -61,7 +60,7 @@ def main() -> int:
         if error.name != "rustest":
             raise
         print(
-            "pyzest requires rustest==1.1.4 and pytest in the selected Python environment",
+            "pyzest requires the PyZest wheel in the selected Python environment",
             file=sys.stderr,
         )
         return 2

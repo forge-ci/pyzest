@@ -24,6 +24,9 @@ def package_version() -> str:
     from importlib.metadata import PackageNotFoundError, version
 
     try:
-        return version("rustest")
+        try:
+            return version("pyzest")
+        except PackageNotFoundError:
+            return version("rustest")
     except PackageNotFoundError:  # pragma: no cover - a source checkout with no install
         return UNINSTALLED

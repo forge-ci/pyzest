@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import tomllib
-from typing import cast
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from .runners import CollectResult, FullRunResult, RunOutcomes
 

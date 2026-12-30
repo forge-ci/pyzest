@@ -1,10 +1,10 @@
 """Gate the launcher release independently of the upstream engine manifests."""
 
 import os
-from pathlib import Path
 import re
 import subprocess
 import tomllib
+from pathlib import Path
 
 
 def version(python: str, rust: str) -> str:

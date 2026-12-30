@@ -22,7 +22,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from rustest._progress import Progress
 
 from .helpers import PROJECT_ROOT, clean_env, make_tree, run

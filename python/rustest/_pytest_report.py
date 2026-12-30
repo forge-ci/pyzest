@@ -23,7 +23,7 @@ import json
 import os
 import time
 from collections.abc import Generator
-from typing import Any, Final, TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, Any, Final, cast, override
 
 import pytest
 

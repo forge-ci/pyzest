@@ -13,17 +13,20 @@ router forwards a flag and nothing about whether the flag works.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 # The compiled extension is built and installed by `python/tests/__init__.py`.
 from rustest import cli
 
-from .helpers import clean_env, make_tree as _tree, run as _run, run_pytest as _pytest
+from .helpers import clean_env
+from .helpers import make_tree as _tree
+from .helpers import run as _run
+from .helpers import run_pytest as _pytest
 
 
 def _rustest(tree: Path, args: list[str], *, columns: int = 80) -> subprocess.CompletedProcess[str]:

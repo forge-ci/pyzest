@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import pytest
+from rustest import fixture, parametrize, skip_decorator
 
 from .helpers import ensure_rust_stub
-from rustest import fixture, parametrize, skip_decorator
 
 ensure_rust_stub()
 

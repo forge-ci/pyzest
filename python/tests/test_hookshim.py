@@ -49,7 +49,6 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-
 from rustest._hookshim import (
     NATIVE_HOOKS,
     NO_FALLBACK_ENV,

@@ -33,7 +33,6 @@ import re
 from typing import Any, NoReturn
 
 import pytest
-
 from rustest import ExceptionInfo, raises
 from rustest.decorators import Failed
 

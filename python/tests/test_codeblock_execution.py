@@ -39,8 +39,9 @@ def test_block_segment_is_in_the_id_but_not_the_class_name(tmp_path: Path) -> No
     A module-level test inside a block must carry NO class_name. If it acquires one,
     class-scope teardown breaks silently; see test_class_scope_is_torn_down_per_test.
     """
-    from rustest._worker import ExecutionPlan, collect_module
     import types
+
+    from rustest._worker import ExecutionPlan, collect_module
 
     module = types.ModuleType("block_probe")
     module.__file__ = str(tmp_path / "page.md")
@@ -86,8 +87,9 @@ def test_unittest_case_in_a_block_carries_the_block_segment_too(tmp_path: Path) 
     explicitly. Without that, two blocks each defining an identically-named `TestCase`
     subclass and method produce IDENTICAL wire ids, a genuine id collision.
     """
-    from rustest._worker import CollectedTestDict, ExecutionPlan, collect_module
     import types
+
+    from rustest._worker import CollectedTestDict, ExecutionPlan, collect_module
 
     source = (
         "import unittest\n\n"

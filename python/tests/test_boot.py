@@ -10,7 +10,6 @@ from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
 import pytest
-
 from rustest import _boot
 from rustest.__main__ import workers_to_prestart
 
