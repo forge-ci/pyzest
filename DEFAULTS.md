@@ -29,10 +29,9 @@ Rust launchers, release builds, engine changes and every upstream update.
 
 ## Audit of the shipped launchers
 
-Baseline: PyZest 0.1.1 with Rustest 1.1.4. The [Python entry point](launcher/src/pyzest/__init__.py)
+PyZest 0.2.0 ships the optimized fork as a native wheel. The [Python entry point](launcher/src/pyzest/__init__.py)
 also supplies the [Rust executable](launcher/src/main.rs). The Python package
-pins the engine. The Rust executable uses the selected Python environment.
-Changing the upstream source snapshot alone does not change either installed command.
+bundles the engine. The Rust executable uses the wheel in the selected Python environment.
 
 | Area | Stock behavior and policy decision | Exception |
 |---|---|---|
@@ -112,6 +111,7 @@ Worker admission continues to use the caller's current environment.
 Do not infer resource availability from a cached build or lint result.
 
 A full lint proof covers all declared platforms. When proof is absent,
-out of date, sampled for audit or ineligible, CI runs lint. Always run
-the installed launcher tests. Judge changes in CI latency separately
+out of date, sampled for audit or ineligible, the merge queue runs lint. Run
+the installed launcher tests locally and on the Linux merge queue. A pull request
+verifies proof only. Releases also require the full corpus and native wheel checks. Judge changes in CI latency separately
 from the elapsed time of user test suites.

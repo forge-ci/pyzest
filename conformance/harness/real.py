@@ -26,8 +26,8 @@ is removed afterwards unless it was already there.
 
 from __future__ import annotations
 
-import fnmatch
 import dataclasses
+import fnmatch
 import json
 import os
 import shutil

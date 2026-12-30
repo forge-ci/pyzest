@@ -37,11 +37,23 @@ import warnings
 # reappears through the function instead of through the class.
 from rustest.decorators import (
     Failed as Failed,
+)
+from rustest.decorators import (
     OutcomeException as OutcomeException,
+)
+from rustest.decorators import (
     Skipped as Skipped,
+)
+from rustest.decorators import (
     XFailed as XFailed,
+)
+from rustest.decorators import (
     fail as fail,
+)
+from rustest.decorators import (
     skip as skip,
+)
+from rustest.decorators import (
     xfail as xfail,
 )
 

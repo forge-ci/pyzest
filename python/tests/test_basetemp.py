@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from rustest import _basetemp
 
 from .helpers import clean_env, make_tree, run

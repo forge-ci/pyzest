@@ -9,9 +9,9 @@ import pytest
 
 import conformance.__main__ as conformance_main
 from conformance.__main__ import (
+    _FLAGS,
     COLLECT_WAIVERS,
     RUN_WAIVERS,
-    _FLAGS,
     _grade_one_collect,
     _grade_one_run,
     _load_waivers_or_exit,

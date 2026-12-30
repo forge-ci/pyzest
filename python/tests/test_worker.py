@@ -18,22 +18,21 @@ in `src/engine/protocol.rs` / `src/engine/manifest.rs`.
 
 from __future__ import annotations
 
-from collections.abc import Generator, Mapping, Sequence
-from contextlib import contextmanager
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import textwrap
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, override
 
 import pytest
-
 from rustest._worker import (
-    CollectedTestDict,
     DEFAULT_NAMING,
     PROTOCOL_VERSION,
+    CollectedTestDict,
     CollectionRefusal,
     Naming,
     NotInitializedError,
@@ -46,7 +45,6 @@ from rustest._worker import (
     install_pytest_shim,
     resolve_module_identity,
 )
-
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -2200,8 +2198,8 @@ def test_empty_exception_queues_skip_warning_work() -> None:
 
 
 def test_queued_exceptions_still_fail_in_phase_order() -> None:
-    from unittest.mock import patch
     import warnings
+    from unittest.mock import patch
 
     from rustest import _worker
     from rustest.compat.pytest import (

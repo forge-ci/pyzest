@@ -1,6 +1,7 @@
 """Unit tests for @mark.asyncio decorator."""
 
 import asyncio
+
 import pytest
 from rustest import mark
 

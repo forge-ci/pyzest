@@ -13,11 +13,10 @@ import os
 import subprocess
 import sys
 from collections.abc import Generator
-from typing import Any, override
 from pathlib import Path
+from typing import Any, override
 
 import pytest
-
 from rustest import _watch
 from rustest._watch import RunSpec, TerminalKeys, watch
 

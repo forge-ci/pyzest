@@ -35,7 +35,6 @@ from types import CodeType
 from typing import Any
 
 import pytest
-
 from rustest import _assertion, _assertion_rewrite
 
 # ---------------------------------------------------------------------------

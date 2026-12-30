@@ -10,7 +10,6 @@ If you're writing tests (not plugins), you likely don't need these imports.
 
 import warnings
 
-
 warnings.warn(
     "Importing from _pytest.nodes is not recommended. "
     "These are pytest internals for plugin development. "

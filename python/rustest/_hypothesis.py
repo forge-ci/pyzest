@@ -196,7 +196,8 @@ def around_call(
         yield
         return
 
-    from hypothesis import HealthCheck, settings as Settings
+    from hypothesis import HealthCheck
+    from hypothesis import settings as Settings
     from hypothesis.internal.healthcheck import fail_health_check
 
     settings: Any = getattr(obj, "_hypothesis_internal_use_settings", Settings.default)

@@ -2,8 +2,8 @@
 
 import json
 import os
-from pathlib import Path
 import subprocess
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 
@@ -55,6 +55,7 @@ def test_proof() -> None:
             run("git", "commit", "-qm", "sample")
             assert "skip_lint=true" not in verify()
             run("prooft", "run", "lint", "--", "true")
+            run("prooft", "run", "py-static", "--", "true")
             outcome = verify()
             if "trust_reason=audit-sample" not in outcome:
                 break
@@ -72,6 +73,7 @@ def test_proof() -> None:
         (repo / "ci.toml").write_text("# changed")
         run("git", "commit", "-qam", "policy", "--amend")
         run("prooft", "run", "lint", "--", "true")
+        run("prooft", "run", "py-static", "--", "true")
         assert "skip_lint=true" not in verify()
 
 

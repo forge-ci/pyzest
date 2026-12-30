@@ -10,16 +10,17 @@ naming the change rather than being swallowed by ``nargs="*"`` as a path, which 
 
 from __future__ import annotations
 
-from rustest import platforms as _host
 import argparse
 import contextlib
 import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, TYPE_CHECKING, cast, override
+from typing import TYPE_CHECKING, Any, cast, override
 
-from .core import NeedsPytest, terminal_columns, collect_only, run
+from rustest import platforms as _host
+
+from .core import NeedsPytest, collect_only, run, terminal_columns
 
 if TYPE_CHECKING:
     # Annotation-only; see the note in `core.py` about keeping `typing` off the run-time

@@ -2,9 +2,9 @@
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 
 def run(*command: str) -> None:
@@ -51,13 +51,16 @@ def main() -> None:
     ):
         os.environ[key] = os.pathsep.join(filter(None, [directory, os.environ.get(key)]))
     os.environ["PYZEST_BINARY"] = str(build_launcher())
+    dist = Path("target/native-wheels")
+    run(sys.executable, "ci/wheel.py", str(dist))
+    (wheel,) = dist.glob("*.whl")
     run(
         "uv",
         "run",
         "--no-project",
         "--isolated",
         "--with",
-        "./launcher",
+        str(wheel),
         "python",
         "launcher/check.py",
     )

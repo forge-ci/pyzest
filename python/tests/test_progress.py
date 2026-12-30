@@ -11,7 +11,6 @@ import os
 import random
 
 import pytest
-
 from rustest._progress import Progress
 
 CWD = "/proj"

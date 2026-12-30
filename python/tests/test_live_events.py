@@ -7,7 +7,6 @@ surface from ``rust.run`` promptly and leave no worker process behind.
 
 from __future__ import annotations
 
-from .platforms import alive as _alive
 import json
 import os
 import sys
@@ -18,6 +17,7 @@ from typing import Any, cast
 import pytest
 
 from .helpers import ensure_rust_stub, write
+from .platforms import alive as _alive
 
 #: The statuses whose ``message`` is a reason rather than a traceback (``core.py``'s rule).
 _REASON_STATUSES = frozenset({"skipped", "xfailed", "xpassed"})

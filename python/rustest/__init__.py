@@ -57,6 +57,7 @@ if TYPE_CHECKING:
     from rustest._builtins import TempPathFactory as TmpPathFactory
     from rustest._warnings import WarningsRecorder as WarningsRecorder
     from rustest._worker import SubRequest as FixtureRequest
+
     from .builtin_fixtures import MonkeyPatch as MonkeyPatch
     from .cli import main as main
     from .compat.pytest import deprecated_call as deprecated_call

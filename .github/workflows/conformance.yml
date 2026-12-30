@@ -4,8 +4,7 @@ on:
   push:
     branches: [main]
     paths: ["src/**", "python/**", "conformance/**", "Cargo.*", "pyproject.toml", ".github/workflows/conformance.yml"]
-  pull_request:
-    paths: ["src/**", "python/**", "conformance/**", "Cargo.*", "pyproject.toml", ".github/workflows/conformance.yml"]
+  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * 1" # weekly benchmark run
@@ -60,7 +59,9 @@ jobs:
         run: uv run --no-sync rustest conformance/corpus/collection/multi-file-ordering
 
       - name: Run conformance harness unit tests
-        run: uv run --no-sync pytest conformance/tests -v
+        env:
+          PYTHONPATH: ${{ github.workspace }}/launcher/src
+        run: uv run --no-sync python -m pyzest -n 2 conformance/tests -v
 
       # THERE WERE THREE. The first gate ran a real pytest against the v1 engine end to
       # end, graded against conformance/waivers.toml. v1 was deleted in Phase 4 Task 2 and

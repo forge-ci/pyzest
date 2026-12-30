@@ -33,11 +33,11 @@ _isolate_case`` uses, and for the same reason.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 import pytest

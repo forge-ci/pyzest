@@ -26,7 +26,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-
 from rustest import parametrize
 from rustest._worker import _indirect_names
 
@@ -200,7 +199,7 @@ def test_a_parametrized_name_the_function_does_not_take_is_a_collection_error() 
     parameter was never delivered. Measured on pytest 8.4.2: each is one collection error,
     exit 2, with the message asserted here.
     """
-    from rustest._worker import _validate_if_using_arg_names, CollectionRefusal
+    from rustest._worker import CollectionRefusal, _validate_if_using_arg_names
 
     def test_x(other: int = 0) -> None:
         pass
@@ -213,7 +212,7 @@ def test_a_parametrized_name_the_function_does_not_take_is_a_collection_error() 
 
 
 def test_the_word_changes_for_an_indirect_name() -> None:
-    from rustest._worker import _validate_if_using_arg_names, CollectionRefusal
+    from rustest._worker import CollectionRefusal, _validate_if_using_arg_names
 
     def test_x() -> None:
         pass
@@ -226,7 +225,7 @@ def test_the_word_changes_for_an_indirect_name() -> None:
 
 
 def test_a_parameter_with_a_default_gets_its_own_message() -> None:
-    from rustest._worker import _validate_if_using_arg_names, CollectionRefusal
+    from rustest._worker import CollectionRefusal, _validate_if_using_arg_names
 
     def test_x(val: int = 7) -> None:
         pass

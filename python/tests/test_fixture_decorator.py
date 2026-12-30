@@ -1,7 +1,6 @@
 """Unit tests for the fixture decorator with scope support."""
 
 import pytest
-
 from rustest import fixture
 
 

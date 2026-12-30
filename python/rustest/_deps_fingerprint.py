@@ -7,7 +7,6 @@ hashing, listing fingerprints, import *resolution*, the session prefix, :class:`
 
 from __future__ import annotations
 
-from rustest import platforms as _host
 import hashlib
 import importlib.machinery
 import importlib.metadata
@@ -19,6 +18,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
+
+from rustest import platforms as _host
 
 Dep = tuple[str, str, str]
 
@@ -341,10 +342,9 @@ def session_prefix(
         if path.suffix in {".py", ".pyd", ".so", ".dylib"} and "__pycache__" not in path.parts:
             stat = path.stat()
             build.append(f"{path.relative_to(package)}:{stat.st_size}:{stat.st_mtime_ns}")
-    try:
-        version = importlib.metadata.version("rustest")
-    except importlib.metadata.PackageNotFoundError:
-        version = "unknown"
+    from ._version import package_version
+
+    version = package_version()
     flags = sys.flags
     parts = {
         "rustest": version,

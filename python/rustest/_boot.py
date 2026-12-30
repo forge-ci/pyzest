@@ -25,12 +25,13 @@ parent's ``__main__``, which is now this small module rather than the whole work
 
 from __future__ import annotations
 
-from rustest import platforms as _host
 import marshal
 import os
 import sys
 from importlib.machinery import SourceFileLoader
 from typing import Final
+
+from rustest import platforms as _host
 
 #: The directory the bundle is kept in (the run's ``cache_dir``), set by the orchestrator
 #: (``src/engine/collect.rs::BYTECODE_ENV``); unset when nothing may be cached.

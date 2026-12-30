@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import Callable, Iterable, Mapping, Sequence
 import functools
 import inspect
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from types import TracebackType
 from typing import (
+    TYPE_CHECKING,
     Any,
     Final,
     Generic,
     NoReturn,
     ParamSpec,
-    TYPE_CHECKING,
     TypeVar,
     cast,
     overload,

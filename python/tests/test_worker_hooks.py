@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from rustest._worker import PROTOCOL_VERSION
 
 PREFIX = "rustest's hook runtime: "

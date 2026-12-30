@@ -3,7 +3,13 @@ lanes:
   lint:
     stage: lint
     run: [bash, ci/lint.sh]
+  py-static:
+    stage: lint
+    run: [bash, ci/python-lint.sh]
 gates:
+  python/all/basedpyright: {lane: py-static}
+  python/all/ruff-check: {lane: py-static}
+  python/all/ruff-format: {lane: py-static}
   rust/all/lint: {lane: lint}
   python/all/static: {lane: lint}
   general/all/shell: {lane: lint}
@@ -13,4 +19,7 @@ jobs:
     - rust/all/lint
     - rust/all/cross-dylint
     - python/all/static
+    - python/all/basedpyright
+    - python/all/ruff-check
+    - python/all/ruff-format
     - general/all/shell

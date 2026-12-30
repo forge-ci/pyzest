@@ -32,7 +32,6 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-
 from rustest import mark as native_mark
 from rustest.decorators import BareOrFactoryMark, MarkDecorator
 

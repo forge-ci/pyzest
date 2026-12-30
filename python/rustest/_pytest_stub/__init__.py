@@ -19,7 +19,7 @@ __version__ = "rustest-compat"
 version_tuple = (0, 0, 0, "rustest-compat", 0)
 
 # Import submodules so they're available as attributes
-from . import monkeypatch, config, outcomes, nodes, mark, assertion, main  # noqa: E402
+from . import assertion, config, main, mark, monkeypatch, nodes, outcomes  # noqa: E402
 
 # Show deprecation warning when _pytest is imported
 warnings.warn(

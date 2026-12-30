@@ -1,6 +1,6 @@
 [package]
 name = "pyzest"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2021"
 description = "Run Python tests through Rustest with automatic or explicit worker counts"
 license = "MIT"

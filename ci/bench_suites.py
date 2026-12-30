@@ -11,10 +11,10 @@ import filecmp
 import json
 import math
 import os
-from pathlib import Path
-from statistics import median
 import subprocess
 import sys
+from pathlib import Path
+from statistics import median
 from tempfile import TemporaryDirectory
 from time import perf_counter
 

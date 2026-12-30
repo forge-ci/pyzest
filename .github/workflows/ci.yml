@@ -5,19 +5,17 @@ on:
   merge_group:
   workflow_dispatch:
   workflow_call:
-    outputs:
-      artifact:
-        value: ${{ jobs.verify.outputs.artifact }}
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 jobs:
   proof:
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    continue-on-error: true
     outputs:
       skip: ${{ steps.verify.outcome == 'success' && steps.verify.outputs.skip_lint == 'true' }}
     steps:
@@ -37,12 +35,23 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           PYTHONPATH: .ci-lint
+          GITHUB_TOKEN: ${{ github.token }}
         shell: bash
-        run: git show "$BASE:ci/verify-proof.sh" | bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            python3 -P -m ci_lint local-gate verify --repo . --trust --github-output --base-sha "$BASE" --sha "$HEAD_SHA"
+          else
+            git show "$BASE:ci/verify-proof.sh" | bash
+          fi
+      - name: Require internal pull request attestation
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          ATTESTED: ${{ steps.verify.outputs.attested }}
+        run: test "$ATTESTED" = true
 
   lint:
     needs: proof
-    if: ${{ !cancelled() && needs.proof.outputs.skip != 'true' }}
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.proof.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -56,10 +65,9 @@ jobs:
       - name: Check the full workspace
         run: bash ci/lint.sh
 
-  verify:
-    name: CI OK
-    outputs:
-      artifact: ${{ steps.upload.outputs.artifact-id }}
+  linux:
+    if: github.event_name != 'pull_request'
+    name: Linux tests
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
@@ -76,16 +84,23 @@ jobs:
       - uses: ./.github/actions/soldr
       - name: Build and test both launchers
         run: bash ci/check.sh
-      - name: Record distribution checksums
-        working-directory: launcher/dist
-        run: sha256sum *.whl *.tar.gz > SHA256SUMS
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        id: upload
-        with:
-          name: verified-${{ github.sha }}-${{ github.run_attempt }}
-          path: launcher/dist/
-          if-no-files-found: error
-          retention-days: 14
+
+  summary:
+    name: CI OK
+    if: always() && github.event_name != 'pull_request'
+    needs: [proof, linux, lint]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify Linux tests and lint coverage
+        env:
+          PROOF: ${{ needs.proof.result }}
+          SKIP: ${{ needs.proof.outputs.skip }}
+          LINT: ${{ needs.lint.result }}
+          TESTS: ${{ needs.linux.result }}
+        run: |
+          test "$TESTS" = success
+          if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then test "$PROOF" = success; fi
+          if [[ "$SKIP" == true ]]; then test "$LINT" = skipped; else test "$LINT" = success; fi
 
   native:
     if: github.event_name == 'workflow_dispatch'

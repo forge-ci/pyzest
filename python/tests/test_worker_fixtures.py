@@ -22,19 +22,19 @@ row is anchored to the oracle rather than to a hand-written expectation.
 
 from __future__ import annotations
 
-from rustest import platforms as _host
-from collections.abc import Generator
-from contextlib import contextmanager
 import itertools
-from pathlib import Path
 import re
 import subprocess
 import sys
 import textwrap
 import types
+from collections.abc import Generator
+from contextlib import contextmanager
+from pathlib import Path
 
 import pytest
-
+import rustest._worker as worker
+from rustest import platforms as _host
 from rustest._worker import (
     DEFAULT_NAMING,
     SCOPE_NAMES,
@@ -50,8 +50,6 @@ from rustest._worker import (
     conftest_chain,
     fixture_param_dimensions,
 )
-import rustest._worker as worker
-
 
 # ---------------------------------------------------------------------------
 # helpers

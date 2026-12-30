@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import pytest
-
-from rustest import fail, Failed, raises
+from rustest import Failed, fail, raises
 
 
 def test_fail_raises_failed_exception():

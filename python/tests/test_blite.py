@@ -3,20 +3,20 @@ rest natively -- and every guard that sends the whole session to pytest instead.
 
 from __future__ import annotations
 
-from . import platforms as native
-from .platforms import alive as _alive
 import json
 import signal
 import subprocess
 import sys
 import threading
 import time
-from typing import cast
 from pathlib import Path
+from typing import cast
 
 import pytest
 
+from . import platforms as native
 from .helpers import clean_env, make_tree, run
+from .platforms import alive as _alive
 
 _PYTESTER = (
     'pytest_plugins = ["pytester"]\n'

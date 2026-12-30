@@ -12,7 +12,6 @@ three went with the v1 engine in Phase 4 Task 2.
 from __future__ import annotations
 
 import pytest
-
 from rustest import cli
 
 

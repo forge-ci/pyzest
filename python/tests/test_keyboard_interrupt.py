@@ -13,7 +13,8 @@ import re
 import sys
 from pathlib import Path
 
-from .helpers import make_tree as _tree, run as _run
+from .helpers import make_tree as _tree
+from .helpers import run as _run
 
 _FILES = {
     "test_k.py": "def test_a():\n    pass\n\n\ndef test_b():\n    raise KeyboardInterrupt\n\n\n"

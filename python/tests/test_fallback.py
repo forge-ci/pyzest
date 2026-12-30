@@ -15,11 +15,9 @@ from pathlib import Path
 from typing import IO, cast, override
 
 import pytest
-
 from rustest import _fallback, cli
 
 from .helpers import clean_env, make_tree, run, stub_rust_module
-
 
 _REAL_INSTALLED_PLUGINS = _fallback.installed_plugins
 

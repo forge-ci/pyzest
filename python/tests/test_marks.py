@@ -1,10 +1,10 @@
 """Comprehensive tests for marks support."""
 
-from rustest import platforms as _host
 import sys
 from typing import cast
 
 from rustest import mark
+from rustest import platforms as _host
 
 
 def test_basic_mark_decorator():

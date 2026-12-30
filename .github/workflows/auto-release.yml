@@ -44,10 +44,61 @@ jobs:
         run: python3 ci/release.py
 
   verify:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
     uses: ./.github/workflows/ci.yml
 
+  conformance:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/conformance.yml
+
+  wheels:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    env:
+      SOLDR_CODEGEN_BACKEND: llvm
+      SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS: "300"
+      CARGO_BUILD_JOBS: "2"
+      PYTHON_CPU_COUNT: "2"
+      RAYON_NUM_THREADS: "2"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7
+        with:
+          enable-cache: false
+          python-version: "3.12"
+      - uses: ./.github/actions/soldr
+      - name: Verify native distribution
+        run: |
+          uv run --no-project --python 3.12 python ci/wheel.py dist --compatibility pypi
+          uv run --no-project --python 3.12 python ci/check_dist.py dist
+          uvx --from twine twine check --strict dist/*.whl
+          uv run --no-project --isolated --python 3.13 --with dist/*.whl python launcher/check.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: verified-${{ matrix.os }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
-    needs: [prepare, verify]
+    needs: [prepare, verify, wheels, conformance]
     if: needs.prepare.outputs.publish == 'true'
     environment: pypi
     permissions:
@@ -58,13 +109,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          pattern: verified-*
           merge-multiple: true
           path: dist
       - working-directory: dist
         run: |
+          cat *.sha256 > SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 6
           sha256sum --check SHA256SUMS
-          mv SHA256SUMS ..
+          mv *.sha256 SHA256SUMS ..
       - uses: pypa/gh-action-pypi-publish@cef221092ed1bacb1cc03d23a2d87d1d172e277b
         with:
           packages-dir: dist/
@@ -79,7 +132,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
-          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          pattern: verified-*
           merge-multiple: true
           path: dist
       - working-directory: dist
@@ -87,5 +140,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
+          cat *.sha256 > SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 6
           sha256sum --check SHA256SUMS
-          gh release create "$TAG" *.whl *.tar.gz SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --title "PyZest $TAG"
+          gh release create "$TAG" *.whl SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes --title "PyZest $TAG"

@@ -16,11 +16,11 @@ rustest's come from ``--report-json``, whose ``tests`` list is in selection orde
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
