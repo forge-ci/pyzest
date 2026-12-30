@@ -2350,3 +2350,63 @@ def test_deselect_runs_natively_and_counts_as_pytest_counts(tmp_path: Path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "1 passed, 2 deselected" in result.stdout + result.stderr
     assert "handing" not in result.stderr
+
+
+_COLLIDING_IDS = """\
+import pytest
+
+@pytest.fixture(params=[1, 2], ids=["a-b", "a"])
+def b(request):
+    return request.param
+
+@pytest.mark.parametrize("a", [1, 2], ids=["c", "b-c"])
+def test_x(a, b):
+    assert (a, b) != (1, 1)
+"""
+
+
+_STACKED_IDS = """\
+import pytest
+
+@pytest.mark.parametrize("a", [1, 2], ids=["c", "b-c"])
+@pytest.mark.parametrize("b", [1, 2], ids=["a-b", "a"])
+def test_x(a, b):
+    assert (a, b) != (1, 1)
+"""
+
+
+@pytest.mark.parametrize("source", [_COLLIDING_IDS, _STACKED_IDS], ids=["fixture", "stacked"])
+@pytest.mark.parametrize("selector", ["test_m.py", "test_m.py::test_x", "test_m.py::test_x[a-b-c]"])
+def test_colliding_case_ids_do_not_hide_failures(tmp_path: Path, selector: str, source: str):
+    """Joining distinct parameter IDs yields the same name twice."""
+    tree = make_tree(tmp_path, "collision", {"test_m.py": source})
+    names = ["a-b-c", "a-b-b-c", "a-c", "a-b-c"] if "[" not in selector else ["a-b-c"] * 2
+    ids = [f"test_m.py::test_x[{name}]" for name in names]
+    collected = _rustest(tree, "-n1", "--collect-only", selector)
+    assert collected.returncode == 0, collected.stderr
+    assert collected.stdout.splitlines() == ids
+
+    path = tree / "report.json"
+    for _ in range(2):  # Cold, then the same request with the hand-off memo warm.
+        path.write_text("", encoding="utf-8")
+        result = _rustest(tree, "-n1", "--report-json", str(path), selector)
+        assert result.returncode == 1, result.stdout + result.stderr
+        report = json.loads(path.read_text(encoding="utf-8"))
+        assert report["exit_code"] == 1
+        assert [t["id"] for t in report["tests"]] == ids
+        assert [t["status"] for t in report["tests"]] == ["failed"] + ["passed"] * (len(ids) - 1)
+
+
+def test_colliding_case_ids_fail_closed_without_fallback(tmp_path: Path):
+    tree = make_tree(tmp_path, "collision", {"test_m.py": _COLLIDING_IDS})
+    result = _rustest(tree, "-n1", "--no-pytest-fallback", "test_m.py")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "test_m.py::test_x[a-b-c]" in result.stderr
+
+
+def test_repeated_selector_is_not_a_plan_collision(tmp_path: Path):
+    tree = make_tree(tmp_path, "repeat", {"test_m.py": "def test_ok(): pass\n"})
+    result = _rustest(tree, "-n1", "test_m.py::test_ok", "test_m.py::test_ok")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "handing this session to pytest" not in result.stderr
+    assert "1 passed" in result.stderr

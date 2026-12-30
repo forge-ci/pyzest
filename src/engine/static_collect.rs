@@ -48,7 +48,7 @@
 //! Param ids are **not** recomputed from pytest's `IdMaker`.  The worker consumes ids that
 //! `python/rustest/decorators.py` computed at decoration time (`_build_cases` ->
 //! `_resolve_case_id` -> `_generate_param_id`), and `_worker.py::_parametrization` copies
-//! them verbatim, with `_unique_parameterset_ids` applied on top.  Tier S therefore ports
+//! them verbatim, after each decorator resolves duplicate ids.  Tier S therefore ports
 //! *those* functions, divergences included — porting pytest's instead would produce ids that
 //! match neither tier and break every `-k` a user has written.  [`generate_param_id`] and
 //! [`unique_parameterset_ids`] name their sources line by line.
@@ -2171,13 +2171,13 @@ impl<'a> Scan<'a> {
             },
         };
 
-        let mut cases = Vec::with_capacity(values.len());
+        let mut component_ids = Vec::with_capacity(values.len());
         for (index, value) in values.iter().enumerate() {
             // `_build_cases`: a tuple/list whose length matches the names is unpacked; a
             // single name takes the whole value; anything else is a ValueError at decoration.
-            let bound: Vec<String> = match value {
-                Lit::Seq(items) if items.len() == names.len() => names.clone(),
-                _ if names.len() == 1 => names.clone(),
+            match value {
+                Lit::Seq(items) if items.len() == names.len() => (),
+                _ if names.len() == 1 => (),
                 _ => return Err(flag("@parametrize value does not match argument names")),
             };
             // Dicts as value sets (`{"a": 1, "b": 2}` with several names) are a v1 shape whose
@@ -2192,7 +2192,7 @@ impl<'a> Scan<'a> {
                     // `IdMaker._resolve_ids` l. 945-948. A single-name parametrize has one
                     // component and reads exactly as before for scalars.
                     None => {
-                        let mut parts = Vec::with_capacity(bound.len());
+                        let mut parts = Vec::with_capacity(names.len());
                         match value {
                             Lit::Seq(items) if items.len() == names.len() && names.len() > 1 => {
                                 for (item, name) in items.iter().zip(names.iter()) {
@@ -2209,9 +2209,13 @@ impl<'a> Scan<'a> {
                         parts.join("-")
                     }
                 };
-            cases.push((id, bound));
+            component_ids.push(id);
         }
-        Ok(cases)
+        // pytest resolves duplicate components before crossing decorators.
+        Ok(unique_parameterset_ids(component_ids)
+            .into_iter()
+            .map(|id| (id, names.clone()))
+            .collect())
     }
 
     // -- tests -----------------------------------------------------------
@@ -2305,13 +2309,18 @@ impl<'a> Scan<'a> {
         Ok(Some(match cases {
             None => vec![entry(None, &[])],
             Some(cases) => {
-                let ids = unique_parameterset_ids(
-                    cases.iter().map(|(id, _)| id.clone()).collect::<Vec<_>>(),
-                );
+                // Distinct combinations can join to the same id. Let the worker
+                // request pytest before selection can discard either occurrence.
+                let mut seen = HashSet::with_capacity(cases.len());
+                if cases.iter().any(|(id, _)| !seen.insert(id)) {
+                    return Err(Dynamic::new(
+                        Reason::NonLiteralParametrize,
+                        format!("{name} has colliding parameter ids"),
+                    ));
+                }
                 cases
                     .iter()
-                    .zip(ids)
-                    .map(|((_, bound), id)| entry(Some(&id), bound))
+                    .map(|(id, bound)| entry(Some(id), bound))
                     .collect()
             }
         }))
