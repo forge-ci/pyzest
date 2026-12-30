@@ -1341,6 +1341,10 @@ fn is_strict_ancestor(candidate: &Path, path: &Path) -> bool {
 /// Port of `findpaths.py::get_dirs_from_args`: drop option-looking args, strip the
 /// `::`-suffixed nodeid part, keep only paths that exist, and map files to their parent.
 fn get_dirs_from_args(invocation_dir: &Path, args: &[PathBuf]) -> Vec<PathBuf> {
+    // A selector list may repeat the same module thousands of times.
+    // Config discovery only needs each directory in first-argument order.
+    let mut files = std::collections::HashSet::new();
+    let mut dirs = std::collections::HashSet::new();
     let mut out = Vec::new();
     for arg in args {
         let raw = arg.to_string_lossy();
@@ -1349,18 +1353,20 @@ fn get_dirs_from_args(invocation_dir: &Path, args: &[PathBuf]) -> Vec<PathBuf> {
         }
         let file_part = raw.split("::").next().unwrap_or("");
         let path = absolutepath(invocation_dir, Path::new(file_part));
-        // `safe_exists` == `Path.exists()` with OSError/ValueError swallowed, which is
-        // exactly what Rust's `Path::exists` already does.
-        if !path.exists() {
+        if !files.insert(path.clone()) {
             continue;
         }
-        if path.is_dir() {
-            out.push(path);
+        let Ok(metadata) = path.metadata() else {
+            continue;
+        };
+        let dir = if metadata.is_dir() {
+            path
         } else {
-            let parent = path
-                .parent()
-                .map_or_else(|| path.clone(), Path::to_path_buf);
-            out.push(parent);
+            path.parent()
+                .map_or_else(|| path.clone(), Path::to_path_buf)
+        };
+        if dirs.insert(dir.clone()) {
+            out.push(dir);
         }
     }
     out
@@ -1449,6 +1455,23 @@ fn locate_config(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_cli_files_yield_unique_config_directories_in_first_seen_order() {
+        let root = tempfile::TempDir::new().unwrap();
+        for name in ["a", "b"] {
+            let dir = root.path().join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("test.py"), "").unwrap();
+        }
+        let mut args = vec![PathBuf::from("b/test.py::test_0")];
+        args.extend((0..256).map(|i| PathBuf::from(format!("a/test.py::test_{i}"))));
+        args.push(PathBuf::from("b"));
+        let dirs = get_dirs_from_args(root.path(), &args);
+        assert_eq!(dirs.len(), 2);
+        assert_eq!(dirs, [root.path().join("b"), root.path().join("a")]);
+    }
+
     use std::fs;
     use tempfile::TempDir;
 

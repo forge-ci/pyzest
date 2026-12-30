@@ -1056,11 +1056,11 @@ pub(crate) fn plan_with_options(
         &walked_conftests,
     )?;
     let rootdir = to_posix(&config.rootdir);
-    let named: Vec<PathBuf> = initial_paths(&invocation_dir, args, &config)?
+    let mut named: HashSet<PathBuf> = initial_paths(&invocation_dir, args, &config)?
         .into_iter()
         .map(|argument| argument.path)
-        .filter(|path| path.is_file())
         .collect();
+    named.retain(|path| path.is_file());
     let initpath = targets
         .iter()
         .map(|target| named.contains(target))
@@ -1973,10 +1973,12 @@ fn session_conftests(
     // `_set_initial_conftests` over pytest's first-pass positionals when the CLI sent them (a
     // conftest option's value word among them): `::` dropped, a word that is no path skipped,
     // and none left means the invocation directory, with no `testpaths`.
+    let mut seen_args = HashSet::new();
     let paths: Vec<PathBuf> = if first_pass.is_empty() {
         initial_paths(invocation_dir, args, config)?
             .into_iter()
             .map(|arg| arg.path)
+            .filter(|path| seen_args.insert(path.clone()))
             .collect()
     } else {
         let found: Vec<PathBuf> = first_pass
@@ -1985,7 +1987,7 @@ fn session_conftests(
                 let word = word.to_string_lossy();
                 normpath(&invocation_dir.join(word.split("::").next().unwrap_or_default()))
             })
-            .filter(|path| path.exists())
+            .filter(|path| seen_args.insert(path.clone()) && path.exists())
             .collect();
         if found.is_empty() {
             vec![invocation_dir.to_path_buf()]
@@ -2408,6 +2410,9 @@ fn initial_paths(
     config: &ResolvedConfig,
 ) -> Result<Vec<CollectionArgument>, CollectError> {
     let mut roots = Vec::new();
+    // Cache metadata only for this call. Preserve every selector and its
+    // position, including a directory first passed without a selector.
+    let mut directories = HashMap::new();
     for arg in args {
         let raw = arg.to_string_lossy();
         if raw.starts_with('-') {
@@ -2415,10 +2420,11 @@ fn initial_paths(
         }
         let (file_part, names) = split_collection_argument(&raw);
         let path = absolutepath(invocation_dir, Path::new(file_part));
-        if !path.exists() {
-            return Err(CollectError::ArgNotFound(PathBuf::from(raw.as_ref())));
-        }
-        if !names.is_empty() && path.is_dir() {
+        let is_dir = directories
+            .entry(path.clone())
+            .or_insert_with(|| path.metadata().ok().map(|metadata| metadata.is_dir()))
+            .ok_or_else(|| CollectError::ArgNotFound(PathBuf::from(raw.as_ref())))?;
+        if !names.is_empty() && is_dir {
             return Err(CollectError::Usage(vec![format!(
                 "directory argument cannot contain :: selection parts: {raw}"
             )]));
