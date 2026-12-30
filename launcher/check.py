@@ -22,6 +22,19 @@ class LauncherTest(unittest.TestCase):
             self.assertEqual(pyzest.worker_args(["-n2"]), ["-n", "2"])
             self.assertEqual(pyzest.worker_args(["--", "-n0"]), ["-n", "3", "--", "-n0"])
 
+    def test_stock_invocation(self):
+        # Keep the bare command equivalent to an explicit automatic width.
+        # In particular, do not inject selection, fail-fast or fallback flags.
+        with (
+            patch.dict(os.environ, {}, clear=True),
+            patch.object(pyzest, "_auto_workers", return_value=2),
+            patch.object(sys, "argv", ["pyzest"]),
+            patch("rustest.cli.main", return_value=1) as engine,
+        ):
+            self.assertEqual(pyzest.main(), 1)
+            engine.assert_called_once_with(["-n", "2"])
+            self.assertEqual(pyzest.worker_args(["-n", "auto"]), ["-n", "2"])
+
     def test_nested_quota(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -41,10 +54,14 @@ class LauncherTest(unittest.TestCase):
                 root = Path(directory)
                 (root / "test_good.py").write_text("def test_ok(): assert True\n")
                 (root / "test_bad.py").write_text("def test_bad(): assert False\n")
+                (root / "empty").mkdir()
+                (root / "broken.py").write_text("def test_invalid(\n")
                 for args, expected in [
+                    (["empty"], 5),
+                    (["test_good.py", "broken.py"], 2),
                     (["test_good.py"], 0),
-                    (["-n", "2"], 1),
-                    (["--workers=auto"], 1),
+                    (["-n", "2", "test_good.py", "test_bad.py"], 1),
+                    (["--workers=auto", "test_bad.py"], 1),
                     (["-n", "auto", "test_good.py"], 0),
                     (["--numprocesses", "logical", "test_good.py"], 0),
                     (["-nwrong"], 2),

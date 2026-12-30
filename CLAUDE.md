@@ -1,5 +1,8 @@
 # CLAUDE.md
 
+For PyZest, follow [AGENTS.md](AGENTS.md) and the [defaults policy](DEFAULTS.md).
+The following guidance describes upstream Rustest.
+
 This file provides guidance for Claude Code when working with the rustest codebase.
 
 ## Project Overview

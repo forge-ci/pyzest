@@ -39,7 +39,9 @@ pyzest tests/
 Set PYZEST_PYTHON to the interpreter path for the Rust executable if needed.
 Both packages provide the same command. Choose one installation method.
 
-The initial release packages live in [launcher/](launcher/).
+See the [PyZest defaults policy](DEFAULTS.md) for the stock settings,
+exceptions and differences from upstream. Release packages live in
+[launcher/](launcher/).
 
 ---
 
