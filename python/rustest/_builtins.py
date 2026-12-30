@@ -359,6 +359,11 @@ class FdCapture:
         self._state = "started"
 
     def snap(self) -> str:
+        # Seek through the wrapper to flush pending text. The current
+        # offset alone cannot distinguish a rewound file from an empty one.
+        # Seeking to EOF also resets the position when the file is empty.
+        if self.tmpfile.seek(0, os.SEEK_END) == 0:
+            return self.EMPTY_BUFFER
         _ = self.tmpfile.seek(0)
         res = self.tmpfile.read()
         _ = self.tmpfile.seek(0)
