@@ -198,13 +198,42 @@ thread_local! {
     pub(crate) static HISTORY_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-fn read_record(path: &Path) -> BTreeMap<String, u64> {
+type Timings = BTreeMap<String, u64>;
+
+// A named rerun must not decode and replace megabytes of unrelated data.
+// Keep at most one small patch beside each large legacy JSON map. Bind it
+// to the exact base, so a stale patch after compaction cannot resurrect IDs.
+const PATCH_LIMIT: usize = 64 * 1024;
+
+fn read_patch(path: &Path, base: &[u8]) -> std::io::Result<Timings> {
+    use std::io::Read;
+    let file = match std::fs::File::open(path.with_extension("delta")) {
+        Ok(file) => file,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Timings::new()),
+        Err(err) => return Err(err),
+    };
+    let mut data = Vec::new();
+    file.take(PATCH_LIMIT as u64 + 1).read_to_end(&mut data)?;
+    let digest = blake3::hash(base);
+    if data.len() > PATCH_LIMIT || !data.starts_with(digest.as_bytes()) {
+        return Ok(Timings::new());
+    }
+    Ok(serde_json::from_slice(&data[blake3::OUT_LEN..]).unwrap_or_default())
+}
+
+fn read_record(path: &Path) -> Timings {
     #[cfg(test)]
     HISTORY_READS.set(HISTORY_READS.get() + 1);
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|content| serde_json::from_str(&content).ok())
-        .unwrap_or_default()
+    let Ok(base) = std::fs::read(path) else {
+        return Timings::new();
+    };
+    let mut entries: Timings = serde_json::from_slice(&base).unwrap_or_default();
+    if base.len() > PATCH_LIMIT {
+        if let Ok(updates) = read_patch(path, &base) {
+            entries.extend(updates);
+        }
+    }
+    entries
 }
 
 /// [`record_durations`] of each test's own time.
@@ -249,21 +278,81 @@ fn record_into(path: &Path, ran: impl IntoIterator<Item = (String, f64)>, comple
         .into_iter()
         .map(|(id, seconds)| (id, (seconds.max(0.0) * 1e6) as u64))
         .collect();
-    let mut record = read_record(path);
+    if ran.is_empty() {
+        return;
+    }
+    let _ = update_history(path, ran, complete);
+}
+
+fn update_history(path: &Path, mut ran: Vec<(String, u64)>, complete: bool) -> std::io::Result<()> {
+    use super::manifest_cache::write_atomically;
+    use std::fs::TryLockError;
+    // The lock must outlive replacement of either file. Locking the map
+    // itself would leave the next writer holding an obsolete inode.
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path.with_extension("lock"))?;
+    let start = std::time::Instant::now();
+    loop {
+        match lock.try_lock() {
+            Ok(()) => break,
+            Err(TryLockError::WouldBlock) if start.elapsed().as_millis() < 1000 => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            // Never block a test run indefinitely on an advisory cache.
+            Err(_) => return Ok(()),
+        }
+    }
+    let base = match std::fs::read(path) {
+        Ok(data) => data,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(err) => return Err(err),
+    };
+    let large = base.len() > PATCH_LIMIT;
+    let delta = path.with_extension("delta");
+    let mut patch = if large {
+        read_patch(path, &base)?
+    } else {
+        Timings::new()
+    };
+    if large && !complete && ran.len() <= PATCH_LIMIT / 4 {
+        patch.extend(ran.drain(..));
+        let mut bytes = blake3::hash(&base).as_bytes().to_vec();
+        serde_json::to_writer(&mut bytes, &patch)?;
+        if bytes.len() <= PATCH_LIMIT {
+            let _ = write_atomically(&delta, &bytes);
+            return Ok(());
+        }
+    }
+    let mut record: Timings = serde_json::from_slice(&base).unwrap_or_default();
+    record.extend(patch);
     if complete {
         let files: HashSet<&str> = ran.iter().map(|(id, _)| file_of(id)).collect();
         record.retain(|id, _| !files.contains(file_of(id)));
     }
     record.extend(ran);
-    let temporary = path.with_extension("tmp");
-    let written = path
-        .parent()
-        .is_some_and(|parent| std::fs::create_dir_all(parent).is_ok())
-        && serde_json::to_string(&record)
-            .is_ok_and(|content| std::fs::write(&temporary, content).is_ok());
-    if written && std::fs::rename(&temporary, path).is_err() {
-        let _ = std::fs::remove_file(&temporary);
+    let mut bytes = serde_json::to_vec(&record)?;
+    // A crash between rename and cleanup must not make an obsolete
+    // patch valid again, even when compaction produces identical JSON.
+    if bytes.len() > PATCH_LIMIT && delta.exists() {
+        use std::io::Read;
+        let mut header = [0; blake3::OUT_LEN];
+        if std::fs::File::open(&delta)?.read_exact(&mut header).is_ok()
+            && &header == blake3::hash(&bytes).as_bytes()
+        {
+            bytes.push(b'\n');
+        }
     }
+    if write_atomically(path, &bytes) && large {
+        let _ = std::fs::remove_file(delta);
+    }
+    Ok(())
 }
 
 /// The file part of a node id (`tests/test_a.py::test_x` -> `tests/test_a.py`).
@@ -694,5 +783,135 @@ mod tests {
         let lf = set(&["tests/test_\u{e9}.py::test_x", "x/test_\u{8bd5}.py::test_y"]);
         let skip = last_failed_skip(&all, &[], &lf, |index| index == 1).expect("switches on");
         assert_eq!(skip.collect, vec![false, true, true]);
+    }
+}
+
+#[cfg(test)]
+mod history_tests {
+    use super::*;
+    use std::sync::Barrier;
+
+    fn large_record() -> Vec<u8> {
+        serde_json::to_vec(
+            &(0..10_000)
+                .map(|i| (format!("suite.py::test_{i}"), 7u64))
+                .collect::<BTreeMap<_, _>>(),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn partial_history_preserves_base_and_full_run_prunes_only_its_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("durations");
+        let base = large_record();
+        std::fs::write(&path, &base).unwrap();
+        record_into(&path, [("suite.py::test_0".into(), 0.25)], false);
+        record_into(&path, [("other.py::x".into(), 0.5)], false);
+        assert!(
+            std::fs::read(&path).unwrap() == base,
+            "rewrote the full record"
+        );
+        let merged = read_record(&path);
+        assert_eq!(merged["suite.py::test_0"], 250_000);
+        assert_eq!(merged["suite.py::test_1"], 7);
+        record_into(&path, [("suite.py::only".into(), 0.125)], true);
+        assert_eq!(
+            read_record(&path),
+            BTreeMap::from([
+                ("suite.py::only".into(), 125_000),
+                ("other.py::x".into(), 500_000)
+            ])
+        );
+    }
+
+    #[test]
+    fn simultaneous_history_writers_keep_disjoint_updates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("durations");
+        std::fs::write(&path, large_record()).unwrap();
+        let gate = Barrier::new(2);
+        std::thread::scope(|s| {
+            for id in ["a.py::a", "b.py::b"] {
+                let (p, start) = (&path, &gate);
+                s.spawn(move || {
+                    start.wait();
+                    record_into(p, [(id.into(), 1.)], false);
+                });
+            }
+        });
+        let merged = read_record(&path);
+        assert_eq!(merged.len(), 10_002);
+        assert!(merged.contains_key("a.py::a") && merged.contains_key("b.py::b"));
+    }
+
+    #[test]
+    fn patch_is_bounded_and_tied_to_the_base_contents() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("durations");
+        let delta = path.with_extension("delta");
+        let base = large_record();
+        std::fs::write(&path, &base).unwrap();
+        record_into(&path, [("suite.py::test_0".into(), 1.)], false);
+        assert!(delta.metadata().unwrap().len() <= PATCH_LIMIT as u64);
+        let mut replacement = base.clone();
+        let index = replacement.windows(2).position(|s| s == b":7").unwrap();
+        replacement[index + 1] = b'8';
+        std::fs::write(&path, replacement).unwrap();
+        assert_eq!(read_record(&path)["suite.py::test_0"], 8);
+        std::fs::write(&delta, b"truncated").unwrap();
+        assert_eq!(read_record(&path).len(), 10_000);
+        record_into(&path, [("prior.py::t".into(), 0.5)], false);
+        record_into(
+            &path,
+            (0..5000).map(|i| (format!("more.py::test_{i}"), 1.)),
+            false,
+        );
+        assert!(!delta.exists());
+        let merged = read_record(&path);
+        assert_eq!(merged.len(), 15_001);
+        assert_eq!(merged["prior.py::t"], 500_000);
+    }
+
+    #[test]
+    fn unavailable_history_is_nonfatal_and_a_failed_update_keeps_previous_data() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("durations");
+        std::fs::write(&path, b"broken").unwrap();
+        assert!(read_record(&path).is_empty());
+        record_into(&path, [("ok".into(), 1.)], true);
+        std::fs::create_dir(path.with_extension("other")).unwrap();
+        record_into(
+            &path.with_extension("other"),
+            [("unwritable".into(), 1.)],
+            false,
+        );
+        record_into(&path.join("child"), [("unavailable".into(), 1.)], true);
+        let busy = tmp.path().join("busy");
+        std::fs::copy(&path, &busy).unwrap();
+        std::fs::create_dir(busy.with_extension("lock")).unwrap();
+        record_into(&busy, [("new".into(), 1.)], true);
+        assert_eq!(std::fs::read(&busy).unwrap(), std::fs::read(&path).unwrap());
+        assert_eq!(read_record(&path)["ok"], 1_000_000);
+    }
+
+    #[test]
+    fn stale_patch_cannot_resurrect_ids_after_identical_compaction() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("durations");
+        let delta = path.with_extension("delta");
+        std::fs::write(&path, large_record()).unwrap();
+        record_into(&path, [("suite.py::gone".into(), 1.)], false);
+        let obsolete = std::fs::read(&delta).unwrap();
+        update_history(
+            &path,
+            (0..10_000)
+                .map(|i| (format!("suite.py::test_{i}"), 7))
+                .collect(),
+            true,
+        )
+        .unwrap();
+        std::fs::write(&delta, obsolete).unwrap();
+        assert!(!read_record(&path).contains_key("suite.py::gone"));
     }
 }
