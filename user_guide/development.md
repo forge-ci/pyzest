@@ -134,7 +134,9 @@ soldr cargo clippy --lib -- -D warnings
 uv run --no-sync ruff format python
 uv run --no-sync ruff format --check python
 uv run --no-sync ruff check python
-uv run --no-sync ty check
+# Whole-tree ty needs the docs imports too. Add them only in a developer environment.
+uv sync --inexact --frozen --all-extras --group docs --no-install-project
+uv run --no-sync ty check --extra-search-path launcher/src
 
 # Everything
 uv run --no-sync pre-commit run --all-files

@@ -128,7 +128,7 @@ build.env.SOLDR_CODEGEN_BACKEND = "llvm"
 dev = "uv run --no-sync soldr maturin develop --locked"
 fmt = "soldr cargo fmt"
 lint = "uv run --no-sync ruff check python conformance"
-typecheck = "uv run --no-sync ty check"
+typecheck = "uv run --no-sync ty check --extra-search-path launcher/src"
 pytests = "uv run --no-sync pytest python/tests -v"
 tests = "uv run --no-sync rustest tests/ examples/tests/"
 # Re-records the terminal sessions the documentation site plays. See `demos/README.md`.

@@ -209,12 +209,12 @@ Run in order. Nothing here has side effects beyond the working tree.
       half turns off `extension-module`, without which the test *executable* does not link
       on Linux. **On Windows, put the Python DLL directory on PATH
       first** or the binary exits `0xc0000135` before running anything. See `CLAUDE.md`.
-- [ ] `uv run --no-sync python -m conformance --v2-collect` and `--v2-run`
+- [ ] `uv run --no-sync python -m conformance --collect` and `--run`
 - [ ] `uv run --no-sync pytest python/tests` · `uv run --no-sync pytest conformance/tests`
 - [ ] `uv run --no-sync pytest tests/ examples/tests/` · `uv run --no-sync python -m rustest tests/ examples/tests/`
 - [ ] `uv run --no-sync python -m rustest README.md user_guide/*.md`
 - [ ] `uv run --no-sync ruff format --check python conformance` · `uv run --no-sync ruff check python conformance`
-      · `uv run --no-sync ty check`
+      · `uv run --no-sync ty check --extra-search-path launcher/src`
 - [ ] `poe docs-build` — needs only uv
 - [ ] Confirm `git merge-tree --write-tree origin/main HEAD` still reports the §1.2 set and
       nothing new.

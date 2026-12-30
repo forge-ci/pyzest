@@ -167,7 +167,7 @@ soldr cargo clippy --lib -- -D warnings
 
 # Python
 uv run --no-sync ruff check python
-uv run --no-sync ty check              # Type checking (strict: every rule at error)
+uv run --no-sync ty check --extra-search-path launcher/src              # Type checking (strict: every rule at error)
 ```
 
 ### Pre-commit (runs all checks)
@@ -255,7 +255,7 @@ interpreter: the freethreaded and standard builds ship different OpenSSL builds.
 ### Python Changes
 - `uv run --no-sync ruff format python` - Format code
 - `uv run --no-sync ruff check python` - No lint errors
-- `uv run --no-sync ty check` - **ALL type checks must pass**
+- `uv run --no-sync ty check --extra-search-path launcher/src` - **ALL type checks must pass**
 
 ### All Changes
 - `uv run --no-sync pre-commit run --all-files` - Run complete check suite
