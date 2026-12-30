@@ -21,6 +21,12 @@ crash workaround under Soldr's control. LLVM remains necessary for the
 full-LTO extension (Forge #1844). The registry download and uv caches,
 main-only cache saves and manifest experiments are separate controls.
 
+Lint restores the Dylint nightly with its own component metadata. In
+[queue run 52765634925](https://github.com/forge-ci/pyzest/actions/runs/52765634925),
+restoring the base nightly over that cache left rustup trying to reinstall
+`rustc-dev` over an existing `rustc-src/rust/Cargo.lock`. Use the solo
+toolchain archive only outside lint. Keep the compiler cache in every job.
+
 The native filters share no worker pool. The failed-spawn test uses a
 nonexistent interpreter. The Windows heartbeat and interruption tests
 use separate temporary trees, a private heartbeat and a per-run probe.
