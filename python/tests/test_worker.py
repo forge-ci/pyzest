@@ -26,7 +26,7 @@ from pathlib import Path
 import subprocess
 import sys
 import textwrap
-from typing import Any
+from typing import Any, override
 
 import pytest
 
@@ -2080,3 +2080,27 @@ def test_apply_pythonpath_does_nothing_when_the_key_is_absent() -> None:
     original = list(sys.path)
     assert _apply_pythonpath(None) == []
     assert sys.path == original
+
+
+def test_duplicate_id_allocation_tracks_only_live_collisions() -> None:
+    from rustest.decorators import _unique_parameterset_ids
+
+    # Once both a0 entries have moved, a0 is available again. A set of
+    # all names ever seen would incorrectly start the next pair at a1.
+    assert _unique_parameterset_ids(["a0", "a0", "a", "a"]) == ["a0_0", "a0_1", "a0", "a1"]
+    assert _unique_parameterset_ids(["", "", "0"]) == ["1", "2", "0"]
+
+    # Count work, independent of host speed. Rebuilding the whole occupied
+    # set per suffix rehashes the remaining input quadratically.
+    probes = 0
+
+    class Tracked(str):
+        @override
+        def __hash__(self) -> int:
+            nonlocal probes
+            probes += 1
+            return super().__hash__()
+
+    count = 256
+    assert _unique_parameterset_ids([Tracked("x")] * count) == [f"x{i}" for i in range(count)]
+    assert probes < 20 * count

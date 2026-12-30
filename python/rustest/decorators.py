@@ -739,17 +739,23 @@ def _unique_parameterset_ids(ids: list[str]) -> list[str]:
 
     from collections import Counter, defaultdict
 
+    # Keep exactly the live multiset of resolved IDs. Once the last
+    # occurrence moves, its old name is available to subsequent groups.
     counts = Counter(ids)
     suffixes: defaultdict[str, int] = defaultdict(int)
     resolved = list(ids)
     for index, value in enumerate(ids):
-        if counts[value] <= 1:
+        if counts[value] == 1 and value not in suffixes:
             continue
         suffix = "_" if value and value[-1].isdigit() else ""
         new_id = f"{value}{suffix}{suffixes[value]}"
-        while new_id in set(resolved):
+        while new_id in counts:
             suffixes[value] += 1
             new_id = f"{value}{suffix}{suffixes[value]}"
+        counts[value] -= 1
+        if not counts[value]:
+            del counts[value]
+        counts[new_id] = 1
         resolved[index] = new_id
         suffixes[value] += 1
     return resolved
