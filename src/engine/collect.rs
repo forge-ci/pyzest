@@ -1144,7 +1144,12 @@ pub(crate) fn plan_with_options(
     // Over `targets` rather than the dynamic subset, so the vector stays indexed by target
     // like every other per-file vector here.
     let assert_keys = if options.assert_rewrite {
-        rewrite_plan(&targets, &config.rootdir, &config)
+        rewrite_plan(
+            &targets,
+            &config.rootdir,
+            &config,
+            !crate::engine::cache::cache_provider_off(options.hook_context.as_ref()),
+        )
     } else {
         Vec::new()
     };

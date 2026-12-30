@@ -16,6 +16,7 @@ pub mod nodeid;
 mod prestart;
 pub mod protocol;
 pub mod py;
+mod rewrite_cache;
 pub mod selection;
 pub mod static_collect;
 

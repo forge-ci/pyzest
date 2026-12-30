@@ -442,14 +442,22 @@ pub fn static_pass_cached(
 ///
 /// # Cost
 ///
-/// One read and one ruff parse per file — measured at Task 2 as ~9 ms of reading and ~1 ms of
-/// parsing for the 500-file benchmark suite, against a ~2.3 s run.  The read is unavoidable
-/// anyway: the cache key hashes the file's bytes.  Dropping `scan_module` makes this *cheaper*
-/// than it was: the parse is still one parse, and the structural walk over it is gone.
+/// Read each file to validate its content key. Only parse on a verdict miss.
 pub fn rewrite_plan(
     targets: &[PathBuf],
     rootdir: &Path,
     config: &ResolvedConfig,
+    enabled: bool,
+) -> Vec<Option<String>> {
+    rewrite_plan_with(targets, rootdir, config, enabled, rewrite_is_parsable)
+}
+
+fn rewrite_plan_with(
+    targets: &[PathBuf],
+    rootdir: &Path,
+    config: &ResolvedConfig,
+    enabled: bool,
+    parse: impl Fn(&str, &str) -> Result<(), Dynamic> + Sync,
 ) -> Vec<Option<String>> {
     let shadows = shadowing_names(targets, rootdir);
 
@@ -477,18 +485,29 @@ pub fn rewrite_plan(
         let _ = chains.insert(dir.to_path_buf(), (verdict, digest));
     }
 
-    targets
+    let dir = enabled
+        .then_some(config.cache_dir.as_path())
+        .filter(|dir| !dir.as_os_str().is_empty());
+    let known = dir.map(super::rewrite_cache::load).unwrap_or_default();
+    let plan: Vec<_> = targets
         .par_iter()
         .map(|path| {
             let (verdict, chain) = path.parent().and_then(|dir| chains.get(dir))?;
             verdict.as_ref().ok()?;
             let source = read_source(path).ok()?;
             let rel_path = relative_posix(path, rootdir);
-            rewrite_is_parsable(&source, &rel_path).ok()?;
-            Some(crate::engine::manifest_cache::hex_digest(
-                &cache.key_for_chain(*chain, &rel_path, source.as_bytes()),
-            ))
+            let key = cache.key_for_chain(*chain, &rel_path, source.as_bytes());
+            if !known.contains(&key) {
+                parse(&source, &rel_path).ok()?;
+            }
+            Some(key)
         })
+        .collect();
+    if let Some(dir) = dir {
+        super::rewrite_cache::publish(dir, known, &plan);
+    }
+    plan.iter()
+        .map(|key| key.as_ref().map(crate::engine::manifest_cache::hex_digest))
         .collect()
 }
 
@@ -4424,7 +4443,7 @@ class TestBox:
             rootdir: rootdir.to_path_buf(),
             ..conftest_scan_config()
         };
-        let plan = rewrite_plan(&targets, rootdir, &config);
+        let plan = rewrite_plan(&targets, rootdir, &config, false);
         let shadows = shadowing_names(&targets, rootdir);
 
         let mut reasons: std::collections::BTreeMap<String, usize> =
@@ -4508,7 +4527,7 @@ class TestBox:
         std::fs::write(&broken_path, "def test_two(:\n    assert 1 ==\n").unwrap();
         let targets = vec![good_path, broken_path];
 
-        let plan = rewrite_plan(&targets, tmp.path(), &config());
+        let plan = rewrite_plan(&targets, tmp.path(), &config(), false);
         assert_eq!(plan.len(), targets.len(), "the plan is indexed by target");
         let key = plan[0].as_deref().expect("a parsable file is rewritable");
         assert_eq!(key.len(), 64, "the key is a 64-hex digest: {key}");
@@ -4556,7 +4575,7 @@ class TestBox:
             targets.push(path);
         }
 
-        let plan = rewrite_plan(&targets, tmp.path(), &config());
+        let plan = rewrite_plan(&targets, tmp.path(), &config(), false);
         for (path, key) in targets.iter().zip(&plan) {
             let rel = relative_posix(path, tmp.path());
             let source = read_source(path).unwrap();
@@ -4566,6 +4585,45 @@ class TestBox:
             );
             assert!(key.is_some(), "{rel} must still be rewritten");
         }
+    }
+
+    #[test]
+    fn rewrite_verdicts_skip_only_unchanged_parses() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let mut cfg = config();
+        cfg.cache_dir = tmp.path().join("cache");
+        let path = tmp.path().join("test_a.py");
+        std::fs::write(&path, "x=1").unwrap();
+        let stamp = path.metadata().unwrap().modified().unwrap();
+        let parses = AtomicUsize::new(0);
+        let run = |enabled| {
+            rewrite_plan_with(
+                std::slice::from_ref(&path),
+                tmp.path(),
+                &cfg,
+                enabled,
+                |source, rel| {
+                    parses.fetch_add(1, Ordering::Relaxed);
+                    rewrite_is_parsable(source, rel)
+                },
+            )
+        };
+        let first = run(true);
+        assert!(first[0].is_some());
+        assert_eq!(first, run(true));
+        assert_eq!(parses.load(Ordering::Relaxed), 1);
+        assert_eq!(first, run(false));
+        assert_eq!(parses.load(Ordering::Relaxed), 2);
+        std::fs::write(&path, "x=)").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(stamp)
+            .unwrap();
+        assert_eq!(run(true), vec![None]);
+        assert_eq!(parses.load(Ordering::Relaxed), 3);
     }
 
     /// The key is **the manifest cache key**, not a second digest that happens to be
@@ -4582,7 +4640,7 @@ class TestBox:
         std::fs::write(&path, source).unwrap();
         let targets = vec![path];
 
-        let plan = rewrite_plan(&targets, tmp.path(), &config());
+        let plan = rewrite_plan(&targets, tmp.path(), &config(), false);
         let planned = plan[0].as_deref().expect("a static file is rewritable");
 
         let cache = ManifestCache::open(&config(), &Default::default());
@@ -4604,9 +4662,9 @@ class TestBox:
         std::fs::write(&path, "def test_one():\n    assert 1 == 1\n").unwrap();
         let targets = vec![path.clone()];
 
-        let before = rewrite_plan(&targets, tmp.path(), &config())[0].clone();
+        let before = rewrite_plan(&targets, tmp.path(), &config(), false)[0].clone();
         std::fs::write(&path, "def test_one():\n    assert 1 == 2\n").unwrap();
-        let after = rewrite_plan(&targets, tmp.path(), &config())[0].clone();
+        let after = rewrite_plan(&targets, tmp.path(), &config(), false)[0].clone();
 
         assert!(before.is_some() && after.is_some());
         assert_ne!(before, after, "an edited file kept its rewrite key");
@@ -4635,7 +4693,7 @@ class TestBox:
             std::fs::write(path, "def test_one():\n    assert 1 == 1\n").unwrap();
         }
 
-        let plan = rewrite_plan(&[first, second], tmp.path(), &config());
+        let plan = rewrite_plan(&[first, second], tmp.path(), &config(), false);
         assert!(plan[0].is_some() && plan[1].is_some());
         assert_ne!(
             plan[0], plan[1],
@@ -4666,7 +4724,7 @@ class TestBox:
         // the two tiers *disagree* here is the whole point of `ChainRule`: the first version
         // of this test asserted they agreed, which is what kept assertion rewriting off 52 of
         // rustest's own 53 test files.
-        assert!(rewrite_plan(&[path], tmp.path(), &config())[0].is_some());
+        assert!(rewrite_plan(&[path], tmp.path(), &config(), false)[0].is_some());
     }
 
     /// The one chain property rewriting *does* require: every conftest must be readable.
@@ -4682,7 +4740,10 @@ class TestBox:
         let path = tmp.path().join("test_a.py");
         std::fs::write(&path, "def test_one():\n    assert 1 == 1\n").unwrap();
 
-        assert_eq!(rewrite_plan(&[path], tmp.path(), &config()), vec![None]);
+        assert_eq!(
+            rewrite_plan(&[path], tmp.path(), &config(), false),
+            vec![None]
+        );
     }
 
     /// A `--collect-only` run must not pay for a plan it cannot use. Asserted at the

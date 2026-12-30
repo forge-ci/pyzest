@@ -706,7 +706,7 @@ fn digest_of_dir(dir_rel: &str) -> Digest {
 /// a user sees.
 ///
 /// The temporary is removed on a failed rename so a blocked write does not leave litter.
-fn write_atomically(path: &Path, bytes: &[u8]) -> bool {
+pub(super) fn write_atomically(path: &Path, bytes: &[u8]) -> bool {
     let Some(parent) = path.parent() else {
         return false;
     };

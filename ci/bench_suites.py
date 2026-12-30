@@ -56,7 +56,12 @@ def test_x(a,b): assert (a,b)!=(1,1)
         if case == "whole":
             return ["test_s.py"], ids
         return ids[::-1], ids[::-1]
-    if case == "files":
+    if case == "heavy":
+        count, width = 30, 1
+        body = (
+            "xs=[\n" + "  (100,200,300,400),\n" * 1500 + "]\ndef test_0(): assert len(xs)==1500\n"
+        )
+    elif case == "files":
         count, width = 1500, 1
         body = "def test_0(): assert 1==1\n"
     else:
@@ -154,6 +159,7 @@ if __name__ == "__main__":
         "cases",
         nargs="+",
         choices=[
+            "heavy",
             "modules",
             "helpers",
             "collision",
