@@ -22,35 +22,45 @@ jobs:
   # Keep these as sequential steps of one job; do not "parallelize" this workflow.
   conformance:
     name: Conformance corpus + benchmarks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      CARGO_BUILD_JOBS: "2"
+      RAYON_NUM_THREADS: "2"
+      # The PyO3 cdylib uses full LTO. Forge cannot merge dependencies without Forge IR.
+      SOLDR_CODEGEN_BACKEND: llvm
+      SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS: "300"
+      SOLDR_MATURIN_PROVISIONER: binary
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/soldr
 
       - name: Install uv and dependencies
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7
         with:
           enable-cache: true
           python-version: "3.12" # conformance harness uses tomllib; v2 floor is 3.12+
 
       - name: Install dependencies and build package
-        run: uv sync --all-extras
+        run: uv sync --frozen --all-extras --no-install-project
 
       - name: Build Rust extension (release)
-        run: uv run maturin develop --release
+        run: uv run --no-sync soldr maturin develop --release --locked
 
       # Fail fast on a broken default path before paying for the full corpus below:
       # `rustest <paths>` with no flag is the engine end to end (collect + execute +
       # report). This is not a gate (no waivers, no grading) -- just "does the shipped
       # CLI's default invocation still exit 0 on a known-good corpus case at all".
       - name: Smoke test (default path)
-        run: uv run rustest conformance/corpus/collection/multi-file-ordering
+        run: uv run --no-sync rustest conformance/corpus/collection/multi-file-ordering
 
       - name: Run conformance harness unit tests
-        run: uv run pytest conformance/tests -v
+        run: uv run --no-sync pytest conformance/tests -v
 
       # THERE WERE THREE. The first gate ran a real pytest against the v1 engine end to
       # end, graded against conformance/waivers.toml. v1 was deleted in Phase 4 Task 2 and
@@ -62,13 +72,13 @@ jobs:
       # collected node ids and collection exit code vs `rustest --collect-only`. Graded
       # against waivers-collect.toml.
       - name: Run conformance corpus (collection)
-        run: uv run python -m conformance --collect
+        run: uv run --no-sync python -m conformance --collect
 
       # Gate 2 of 2: Phase 1b.2 -- a real pytest run vs flagless `rustest --report-json` --
       # ordered node ids, the six-value outcome tally (passed/failed/skipped/xfailed/
       # xpassed/error) and the exit code. Graded against waivers-run.toml.
       - name: Run conformance corpus (full run)
-        run: uv run python -m conformance --run
+        run: uv run --no-sync python -m conformance --run
 
       # NO REAL-SUITE SMOKE STEP, and the reason is a blocker rather than a decision.
       #
@@ -86,7 +96,7 @@ jobs:
 
       - name: Benchmarks (scheduled/manual only)
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        run: uv run python -m conformance.bench.bench --out bench_results.json
+        run: uv run --no-sync python -m conformance.bench.bench --out bench_results.json
 
       - name: Upload benchmark results
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

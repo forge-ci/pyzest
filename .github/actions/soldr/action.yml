@@ -1,12 +1,16 @@
 name: PyZest Soldr
-description: Provision the launcher toolchain without reading or writing build caches
+description: Restore the pinned toolchain and compiler cache. Only main pushes save.
 runs:
   using: composite
   steps:
     - uses: forge-ci/setup-soldr@ea479ad2b9512369b2e1a3e29479ebb79ec332da
       with:
-        cache: false
-        save-cache: false
+        version: "0.9.70"
+        cache: true
+        save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'forge-ci/pyzest' }}
+        cache-key-suffix: pyzest-${{ github.job }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
+        build-cache: true
+        cargo-registry-cache: false
         cook-delta: false
-        solo-toolchain-cache: false
+        solo-toolchain-cache: true
         prebuild-deps: none
