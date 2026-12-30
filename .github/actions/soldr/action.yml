@@ -1,0 +1,12 @@
+name: PyZest Soldr
+description: Provision the launcher toolchain without reading or writing build caches
+runs:
+  using: composite
+  steps:
+    - uses: forge-ci/setup-soldr@ea479ad2b9512369b2e1a3e29479ebb79ec332da
+      with:
+        cache: false
+        save-cache: false
+        cook-delta: false
+        solo-toolchain-cache: false
+        prebuild-deps: none
