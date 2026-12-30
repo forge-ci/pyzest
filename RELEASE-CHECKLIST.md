@@ -46,9 +46,11 @@ The optional steps below are earlier, still-valid suggestions.
 1. **Review the docs.** `poe docs-build` → `site/_site/index.html`. Builds
    with zero warnings. The seven beginner/CLI pages changed most: every console sample was
    re-captured from a real run.
-2. **Try it on other projects** — install from the branch:
+2. **Try it on other projects** — build the candidate wheel in the checkout
+   with Soldr, then install that wheel in the target environment:
    ```bash
-   uv pip install "rustest @ git+https://github.com/Apex-Engineers-Inc/rustest.git@v2/release-candidate"
+   uv run --no-sync soldr maturin build --release --locked --out dist
+   uv pip install --python /path/to/target/python /path/to/candidate.whl
    ```
 3. **The version is `1.0.0rc1`** (§2) — a release candidate, set before the merge because
    the merge push publishes on its own. Shipping the real 1.0.0 is a **later, separate**
@@ -235,7 +237,7 @@ carry across, each with the reason and what closing it would take.
 | 3 | ~~Console-output samples~~ | `0e7135d` (#126) | **CLOSED on the RC.** The count was wrong — not 9 sites but **34**, across seven pages. Every one re-captured from a real v2 run. The samples were worse than "stale": they showed a spinner, a progress bar, `✓✓✓` ticks and a `Collected N tests from M files` banner, **none of which this engine has any code to print** — there is no `isatty`/`IsTerminal` call anywhere in either layer, so output is identical piped or on a terminal. | Done. |
 | 4 | ~~Two new sections in `async-event-loops.md`~~ | `053fa89` doc half | **CLOSED on the RC, and it was bigger than a gap.** The `Configuration` section is new. But probing to write it showed the page's *existing* central promise — "you don't need to configure anything", a session async fixture puts your test in the session loop — is **false in a project with no ini config**, because `asyncio_default_test_loop_scope` defaults to `function` and caps auto-detection. It reads as true here only because rustest's own `pyproject.toml` sets `session`/`session`. Measured both ways; the page now carries the precondition. main's autouse claim was **not** copied: it does not hold (measured). | Done. |
 | 5 | ~~Two new sections in `test-classes.md`~~ | `053fa89` doc half | **CLOSED on the RC.** `setup_method`/`teardown_method`, fresh-instance-per-test, teardown-runs-on-failure, `setup_class`/`teardown_class`, and class-method fixtures sharing `self` — each verified by running it before it was written. Written as **executable** examples rather than main's skip-marked ones, so CI now tests them. | Done. |
-| 6 | `pyproject.toml`'s `dev` extra → `[dependency-groups]` migration | `053fa89` | Functionally equivalent to this branch's `--all-extras` arrangement, and a merge-conflict candidate in the very file §1.2 flags. Note this arc **did** introduce a `[dependency-groups] docs` group, so the two mechanisms now coexist. | Move `dev` too, and update `uv sync --all-extras` to `--all-groups` in CI and `CLAUDE.md` together. |
+| 6 | `pyproject.toml`'s `dev` extra → `[dependency-groups]` migration | `053fa89` | Functionally equivalent to this branch's `--all-extras` arrangement, and a merge-conflict candidate in the very file §1.2 flags. Note this arc **did** introduce a `[dependency-groups] docs` group, so the two mechanisms now coexist. | Move `dev` too, and update `uv sync --all-extras --no-install-project` to `--all-groups` in CI and `CLAUDE.md` together. |
 | 7 | `fixture_registry.py:89-96`'s dead async-rejection message (file since removed) | Found by triage | Cosmetic, on a path documented as dead for a rustest run (reachable only from `compat/pytest.py:453-486`). | Delete the branch, or make the path reachable and pin it. |
 | 8 | ~~Ten v1 speed claims across six pages~~ | Found by triage | **CLOSED by this wave** (`beba06d`). Listed here because the delta triage recorded it as the largest remaining docs debt, and it is now paid: every restatement of "8.5x average, up to 19x" is gone, replaced by the measured sixteen-suite figures. | Done. |
 | 9 | The version bump | `1780db3`, `d3f6d5f` | Release-wave work, and a maintainer decision. | §2. |

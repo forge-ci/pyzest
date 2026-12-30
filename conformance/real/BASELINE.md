@@ -2,18 +2,27 @@
 
 Recorded 2026-11-10 on `350f640` plus the uncommitted working tree (fallback, live
 display, protocol 11). Regenerate one suite with the commands below and rebuild this table with
-`uv run python -m conformance --real-table` (reads `conformance/real/results/*.json`, writes
+`uv run --no-sync python -m conformance --real-table` (reads `conformance/real/results/*.json`, writes
 `conformance/real/results.md`). **Not for user-facing docs yet.**
 
 ## Commands
 
+From the checkout root, prepare the environment and rebuild the engine with
+Soldr after Rust changes. The commands below reuse this installation.
+Real suites also need the matching Soldr-built wheel for each target ABI.
+
+```bash
+uv sync --frozen --all-extras --no-install-project
+uv run --no-sync soldr maturin develop --locked
+```
+
 ```bash
 # one suite, strictly one process tree at a time; writes conformance/real/results/<suite>.json
-uv run python -m conformance --real <suite> --real-tree
+uv run --no-sync python -m conformance --real <suite> --real-tree
 # a resumable sweep (skips suites that already have a result file)
-uv run python -m conformance --real all --real-tree --real-resume
+uv run --no-sync python -m conformance --real all --real-tree --real-resume
 # merge the per-suite files into the table
-uv run python -m conformance --real-table
+uv run --no-sync python -m conformance --real-table
 ```
 
 Legs per suite, in order, never concurrent: (1) `pytest` serial, the oracle; (2) `rustest -n 4` as a user

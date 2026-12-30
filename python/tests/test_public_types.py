@@ -1,4 +1,4 @@
-"""The public API's static types, checked by ``ty`` (``uv run ty check``) on every commit.
+"""The public API's static types, checked by ``ty`` (``uv run --no-sync poe typecheck``) on every commit.
 
 Each test also runs, so the shapes asserted here are the runtime ones too; but the point of
 this file is the ``assert_type`` lines and the narrowing: a regression in an exported

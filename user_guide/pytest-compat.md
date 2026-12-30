@@ -9,7 +9,7 @@ This page lists what works, where rustest differs, and what each difference cost
 #### uv
 ```bash
 uv add --dev rustest
-uv run rustest tests/
+uv run --no-sync rustest tests/
 ```
 #### pip
 ```bash
