@@ -30,7 +30,8 @@ published hashes and ship a fresh patch version if needed.
 
 Dispatch CI for native checks or Auto-release for the complete rehearsal.
 Use main, set candidate_sha to the exact current commit and keep dry_run
-enabled. Manual runs exercise Linux, macOS and Windows. Each installs
+enabled. Manual runs exercise Linux, Intel macOS and Windows. Lint covers
+both Intel and Apple Silicon. Each native job installs
 an isolated launcher and runs process, path and environment tests against
 the checkout. Check the build jobs and confirm publish and release were
 skipped during a rehearsal. Each release build also compares the packaged
