@@ -1,0 +1,14 @@
+version: 1
+lanes:
+  lint:
+    stage: lint
+    run: [bash, ci/lint.sh]
+gates:
+  rust/all/lint: {lane: lint}
+  python/all/static: {lane: lint}
+  general/all/shell: {lane: lint}
+jobs:
+  ci.yml:lint:
+    - rust/all/lint
+    - python/all/static
+    - general/all/shell
