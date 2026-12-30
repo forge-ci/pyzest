@@ -640,3 +640,30 @@ def test_an_unregistered_import_is_not_claimed(tmp_path: Path) -> None:
     hook = _assertion_rewrite.RewriteHook()
     assert hook.find_spec("json", None, None) is None
     assert hook.find_spec("rustest.core", None, None) is None
+
+
+def test_cold_pruning_scans_once(cache_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    original = os.listdir
+    calls = 0
+
+    def count(path: str) -> list[str]:
+        nonlocal calls
+        if path == str(cache_dir):
+            calls += 1
+        return original(path)
+
+    monkeypatch.setattr(os, "listdir", count)
+    for i in range(64):
+        assert _assertion_rewrite._write_cached(f"test_{i}.py", _KEY, _some_code())
+    assert calls <= 1
+
+
+def test_pruning_leaves_inflight_writes_alone(cache_dir: Path) -> None:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    old = cache_dir / _cache_name(_FILE, "e" * 64)
+    old.touch()
+    temp = old.with_name(old.name + ".tmp-123456")
+    temp.touch()
+    assert _assertion_rewrite._write_cached(_FILE, _KEY, _some_code())
+    assert not old.exists()
+    assert temp.exists()
