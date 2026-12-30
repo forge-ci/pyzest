@@ -8209,17 +8209,22 @@ def collect_unraisable_exceptions() -> None:
     of a phase that otherwise succeeded, thread exceptions first (pluggy runs the
     later-registered ``threadexception`` first), so a warning raised as an error is that
     phase's failure."""
-    from .compat.pytest import (
-        PytestUnhandledThreadExceptionWarning,
-        PytestUnraisableExceptionWarning,
-    )
-
     sink = _route.get()
     threads, unraisable = (
         (_thread_exceptions, _unraisable)
         if sink is None
         else (sink.thread_exceptions, sink.unraisable)
     )
+    # This check runs after each successful phase. Resolve warning classes
+    # only when the selected test or session actually has work to drain.
+    if not threads and not unraisable:
+        return
+
+    from .compat.pytest import (
+        PytestUnhandledThreadExceptionWarning,
+        PytestUnraisableExceptionWarning,
+    )
+
     _collect(threads, PytestUnhandledThreadExceptionWarning, "thread exception")
     _collect(unraisable, PytestUnraisableExceptionWarning, "unraisable exception")
 

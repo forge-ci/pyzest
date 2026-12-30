@@ -2183,3 +2183,42 @@ def test_plain_function_still_expands_autouse_fixture(tmp_path: Path) -> None:
         """,
     )
     assert ids_of(entries) == ["test_auto.py::test_plain[1]", "test_auto.py::test_plain[2]"]
+
+
+def test_empty_exception_queues_skip_warning_work() -> None:
+    from unittest.mock import patch
+
+    from rustest import _worker
+
+    with (
+        patch.object(_worker, "_thread_exceptions", []),
+        patch.object(_worker, "_unraisable", []),
+        patch.object(_worker, "_collect") as collect,
+    ):
+        _worker.collect_unraisable_exceptions()
+        collect.assert_not_called()
+
+
+def test_queued_exceptions_still_fail_in_phase_order() -> None:
+    from unittest.mock import patch
+    import warnings
+
+    from rustest import _worker
+    from rustest.compat.pytest import (
+        PytestUnhandledThreadExceptionWarning,
+        PytestUnraisableExceptionWarning,
+    )
+
+    thread = _worker._Unraised("thread", "cause", None)
+    unraisable = _worker._Unraised("unraisable", "cause", None)
+    with (
+        patch.object(_worker, "_thread_exceptions", [thread]),
+        patch.object(_worker, "_unraisable", [unraisable]),
+        warnings.catch_warnings(),
+    ):
+        warnings.simplefilter("error")
+        with pytest.raises(PytestUnhandledThreadExceptionWarning, match="thread"):
+            _worker.collect_unraisable_exceptions()
+        with pytest.raises(PytestUnraisableExceptionWarning, match="unraisable"):
+            _worker.collect_unraisable_exceptions()
+        _worker.collect_unraisable_exceptions()
