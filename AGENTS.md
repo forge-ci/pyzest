@@ -24,3 +24,15 @@ The Cargo workspace shares one root lockfile. The launcher build uses
 launcher/target to isolate its output. The root extension keeps its PyO3
 extension-module default. Use `soldr cargo test -p rustest-core --no-default-features`
 when linking the Rust engine tests against Python.
+
+## Optional lint proof
+
+On a clean feature branch, run `./push` to lint, stamp the commit with prooft
+and push the branch. Plain pushes also work. The verifier reads the base
+policy and only accepts matching input trees on eligible events. Commit
+trailers are contributor assertions, not signatures. Restrict reuse to
+trusted contributors and allow the verifier to sample fresh audits.
+Missing proof, policy changes and main pushes run lint. Product tests
+always run. To test locally, set PYTHONPATH to the absolute path of the
+ci.toml-pinned ci.yml checkout and run `python3 ci/test_proof.py` with
+prooft 0.3.2 installed.

@@ -13,7 +13,40 @@ permissions:
   contents: read
 
 jobs:
+  proof:
+    if: >-
+      github.event_name == 'merge_group' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs:
+      skip: ${{ steps.verify.outcome == 'success' && steps.verify.outputs.skip_lint == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: forge-ci/ci.yml
+          ref: 3915e704b467108733d1676dc1b3edb5675d2d7a
+          sparse-checkout: ci_lint
+          path: .ci-lint
+          persist-credentials: false
+      - id: verify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          PYTHONPATH: .ci-lint
+        shell: bash
+        run: git show "$BASE:ci/verify-proof.sh" | bash
+
   lint:
+    needs: proof
+    if: ${{ !cancelled() && needs.proof.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Reuse the installed client only when it matches the tested protocol.
+set -euo pipefail
+if [[ $(prooft --version 2>/dev/null) == 'prooft 0.3.2' ]]; then
+    exec prooft --push --no-pr "$@"
+fi
+exec uvx --from git+https://github.com/forge-ci/prooft@decd7437f726f191b67b4f9b87deab2c661a2e72 prooft --push --no-pr "$@"
