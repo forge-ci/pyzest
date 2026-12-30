@@ -220,6 +220,32 @@ def reset() -> None:
 # ---------------------------------------------------------------------------
 
 
+_STDLIB_ROOT = os.path.normcase(os.path.join(os.path.dirname(os.__file__), ""))
+
+
+class _ProjectSourceLoader(importlib.machinery.SourceFileLoader):
+    """Compile ordinary project imports from source, leaving shared pycs untouched.
+
+    Timestamp pycs compare only the integer second and size. Even disabling
+    bytecode writes would still allow stale reads after an equal-size edit.
+    """
+
+    @override
+    def get_code(self, fullname: str) -> types.CodeType:
+        path = self.get_filename(fullname)
+        source = self.get_data(path)
+        if _cache_dir is None:
+            return self.source_to_code(source, path)
+        # Separate unmodified code from rewritten artefacts and optimization modes.
+        digest = hashlib.blake2b(source, digest_size=32).hexdigest()
+        key = f"plain{sys.flags.optimize}-{digest}"
+        code = _read_cached(path, key)
+        if code is None or code.co_filename != path:
+            code = self.source_to_code(source, path)
+            _ = _write_cached(path, key, code)
+        return code
+
+
 class RewriteHook(MetaPathFinder, Loader):
     """Finds registered test modules and loads them from rewritten bytecode.
 
@@ -230,9 +256,11 @@ class RewriteHook(MetaPathFinder, Loader):
 
     ``find_spec`` delegates to ``PathFinder`` rather than reimplementing module lookup, so
     packages, namespace packages, ``sys.path`` order and the ``prepend`` import mode all
-    keep behaving exactly as they do without the hook. Only the *loader* is swapped, and
-    only for a path in :data:`_REGISTRY`.
+    retain the usual module identity. Registered paths get assertion rewriting.
+    In workers, ordinary project sources also get fresh, unmodified code.
     """
+
+    project_root: str | None = None
 
     @override
     def find_spec(
@@ -249,7 +277,20 @@ class RewriteHook(MetaPathFinder, Loader):
             # source to rewrite and no business pretending otherwise.
             return None
         if registered_key(spec.origin) is None:
-            return None
+            if (
+                self.project_root is None
+                or type(spec.loader) is not importlib.machinery.SourceFileLoader
+            ):
+                return None
+            origin = os.path.normcase(os.path.abspath(spec.origin))
+            if not origin.startswith(self.project_root) or origin.startswith(_STDLIB_ROOT):
+                return None
+            # An in-tree virtual environment is still an installed dependency.
+            parts = origin.split(os.sep)
+            if "site-packages" in parts or "dist-packages" in parts:
+                return None
+            spec.loader = _ProjectSourceLoader(name, spec.origin)
+            return spec
         return importlib.util.spec_from_file_location(
             name,
             spec.origin,
@@ -281,8 +322,8 @@ class RewriteHook(MetaPathFinder, Loader):
             return handle.read()
 
 
-def install_hook(cache_dir: str | None) -> RewriteHook:
-    """Put a :class:`RewriteHook` at the front of ``sys.meta_path`` and return it.
+def install_hook(cache_dir: str | None, *, rootdir: str | None = None) -> RewriteHook:
+    """Install a :class:`RewriteHook` just before the standard path finder.
 
     Idempotent: a second call replaces nothing and returns the hook already installed, so a
     worker that is re-initialised does not accumulate finders.
@@ -295,9 +336,21 @@ def install_hook(cache_dir: str | None) -> RewriteHook:
     _cache_dir = cache_dir
     for finder in sys.meta_path:
         if isinstance(finder, RewriteHook):
-            return finder
-    hook = RewriteHook()
-    sys.meta_path.insert(0, hook)
+            hook = finder
+            break
+    else:
+        hook = RewriteHook()
+        # Let custom finders run before claiming any ordinary project sources.
+        path_finder = importlib.machinery.PathFinder
+        index = (
+            sys.meta_path.index(path_finder) if path_finder in sys.meta_path else len(sys.meta_path)
+        )
+        sys.meta_path.insert(index, hook)
+    hook.project_root = (
+        os.path.normcase(os.path.join(os.path.abspath(rootdir), ""))
+        if rootdir is not None
+        else None
+    )
     return hook
 
 
@@ -330,7 +383,10 @@ def _cache_path(fn: str, key: str) -> str | None:
     """
     if _cache_dir is None:
         return None
-    return os.path.join(_cache_dir, f"{_path_tag(fn)}-{key}.pyc")
+    directory = _cache_dir
+    if key.startswith("plain"):
+        directory = os.path.join(os.path.dirname(directory), "plain")
+    return os.path.join(directory, f"{_path_tag(fn)}-{key}.pyc")
 
 
 def _header() -> bytes:
@@ -413,24 +469,24 @@ def _write_cached(fn: str, key: str, code: types.CodeType) -> bool:
         except OSError:
             pass
         return False
-    _prune_superseded(fn, keep=os.path.basename(path))
+    _prune_superseded(fn, keep=os.path.basename(path), directory=os.path.dirname(path))
     return True
 
 
-def _prune_superseded(fn: str, keep: str) -> None:
+def _prune_superseded(fn: str, keep: str, directory: str) -> None:
     """Remove *fn*'s artefacts other than *keep*. Best-effort and never raises."""
     if _cache_dir is None:
         return
     prefix = f"{_path_tag(fn)}-"
     try:
-        names = os.listdir(_cache_dir)
+        names = os.listdir(directory)
     except OSError:
         return
     for name in names:
         if name == keep or not name.startswith(prefix):
             continue
         try:
-            os.unlink(os.path.join(_cache_dir, name))
+            os.unlink(os.path.join(directory, name))
         except OSError:
             # Another worker in this pool may be reading it, or removing it concurrently.
             # Either way the entry is superseded and the next miss will try again.

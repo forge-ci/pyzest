@@ -8480,9 +8480,8 @@ def handle_init(message: Mapping[str, object]) -> ReadyResponse:
 
     # The assertion-rewriting hook goes on `sys.meta_path` here rather than in `main`,
     # because its bytecode cache lives under the *rootdir* and `init` is the first moment
-    # the worker knows one.  It is installed unconditionally and rewrites nothing until a
-    # `collect_file` registers a path, so a run with no Tier S files pays one extra
-    # `find_spec` delegation per import and nothing else.
+    # the worker knows one. Guard plain project imports before loading conftests,
+    # and rewrite assertions only when a collect_file registers a path.
     from . import _assertion_rewrite
 
     # No compiled rewrites written under `sys.dont_write_bytecode` (`PYTHONDONTWRITEBYTECODE`;
@@ -8492,7 +8491,7 @@ def handle_init(message: Mapping[str, object]) -> ReadyResponse:
     no_cache = sys.dont_write_bytecode or _builtins.cache_provider_off
     _builtins.cache_root = Path(str(message["cache_dir"])) if message.get("cache_dir") else None
     _ = _assertion_rewrite.install_hook(
-        None if no_cache else str(_builtins._cache_dir(rootdir) / "assert")
+        None if no_cache else str(_builtins._cache_dir(rootdir) / "assert"), rootdir=str(rootdir)
     )
 
     # Coverage starts **here**, before the first `collect_file`, because a module's
