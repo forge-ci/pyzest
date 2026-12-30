@@ -22,8 +22,9 @@ def _auto_workers() -> int:
 def _quota_limit(count, membership, root):
     """Include tighter ancestor quotas and the visible cgroup namespace root."""
     try:
-        path = next(line[3:] for line in membership.read_text().splitlines()
-                    if line.startswith("0::/"))
+        path = next(
+            line[3:] for line in membership.read_text().splitlines() if line.startswith("0::/")
+        )
     except (OSError, StopIteration):
         path = "/"
     group = root
@@ -70,9 +71,11 @@ def main() -> int:
         print("pyzest 0.1.2")
         return 0
     if args in (["-h"], ["--help"]):
-        print("pyzest [-n N] [Rustest options] [paths]\n"
-              "Workers default to PYZEST_WORKERS or auto. Use auto, logical or a positive integer.\n"
-              "Run python -m rustest --help for engine options.")
+        print(
+            "pyzest [-n N] [Rustest options] [paths]\n"
+            "Workers default to PYZEST_WORKERS or auto. Use auto, logical or a positive integer.\n"
+            "Run python -m rustest --help for engine options."
+        )
         return 0
     try:
         argv = worker_args(args)
@@ -84,8 +87,10 @@ def main() -> int:
     except ModuleNotFoundError as error:
         if error.name != "rustest":
             raise
-        print("pyzest requires rustest==1.1.4 and pytest in the selected Python environment",
-              file=sys.stderr)
+        print(
+            "pyzest requires rustest==1.1.4 and pytest in the selected Python environment",
+            file=sys.stderr,
+        )
         return 2
     return run(argv)
 

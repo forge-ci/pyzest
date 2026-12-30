@@ -1,12 +1,12 @@
 # PyZest releases
 
-The PyPI distribution lives in `launcher/`. The root manifests belong to
+The PyPI distribution lives in `launcher/`. The root package versions belong to
 Rustest. Leave them unchanged for launcher releases. Publishing to crates.io
 is deferred.
 
 1. Bump the stable X.Y.Z version in the launcher pyproject.toml, Cargo.toml,
-   Cargo.lock and Python package. Update both READMEs.
-2. Run `bash ci/check.sh` from the root with Python 3.12+, uv and Soldr.
+   the root Cargo.lock and Python package. Update both READMEs.
+2. Run `bash ci/lint.sh` and `bash ci/check.sh` from the root with Python 3.12+, uv and Soldr.
    Open a PR and check **CI OK**.
 3. Merge to main. Auto-release compares the launcher version with the previous
    main revision and calls CI on the exact merge commit. Only an increase

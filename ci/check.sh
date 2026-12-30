@@ -4,7 +4,7 @@ set -euo pipefail
 python3 ci/test_release.py
 version=$(PYTHONPATH=ci python3 -c "from release import launcher_version; print(launcher_version())")
 cd launcher
-soldr cargo fmt --check
+export CARGO_TARGET_DIR="$PWD/target"
 soldr cargo build --release --locked -j 2
 uv build --out-dir dist
 uvx --from twine twine check --strict dist/pyzest-"$version"*

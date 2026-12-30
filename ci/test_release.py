@@ -1,9 +1,18 @@
+from pathlib import Path
+import tomllib
 import unittest
 
 from release import candidate, version
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_lint_targets(self):
+        cargo = tomllib.loads(Path("Cargo.toml").read_text())
+        ci = tomllib.loads(Path("ci.toml").read_text())
+        declared = cargo["workspace"]["metadata"]["soldr"]["targets"]
+        self.assertTrue(declared)
+        self.assertCountEqual(declared, [spec["target"] for spec in ci["platforms"].values()])
+
     def test_versions(self):
         self.assertEqual(version("0.1.2", "0.1.2"), "0.1.2")
         for bad in ("0.1.1", "0.1.2-test", "0.1.2\n", "v0.1.2", "0.01.2"):
