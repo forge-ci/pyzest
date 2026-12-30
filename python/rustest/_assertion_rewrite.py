@@ -103,7 +103,7 @@ import struct
 import sys
 import time
 import types
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from importlib.abc import Loader, MetaPathFinder
 from importlib.machinery import ModuleSpec
 from typing import Final, cast, override
@@ -568,10 +568,32 @@ def _uses_walrus_in_assert(tree: ast.Module) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _traverse_node(node: ast.AST) -> Iterable[ast.AST]:
-    yield node
-    for child in ast.iter_child_nodes(node):
-        yield from _traverse_node(child)
+def _fill_assert_locations(statements: list[ast.stmt], source: ast.Assert) -> None:
+    """Give generated nodes the assertion's span, preserving source expression ranges."""
+    pending: list[ast.AST] = list(statements)
+    while pending:
+        child = pending.pop()
+        if (
+            isinstance(child, (ast.expr, ast.stmt, ast.keyword))
+            and getattr(child, "lineno", None) is None
+        ):
+            child.lineno = source.lineno
+            child.col_offset = source.col_offset
+            child.end_lineno = source.end_lineno
+            child.end_col_offset = source.end_col_offset
+        # Names only have a context child. Operators and contexts have no
+        # fields or locations. A located expression can still contain new nodes.
+        if isinstance(child, (ast.Name, ast.Constant)):
+            continue
+        for field in child._fields:
+            value = getattr(child, field, None)
+            if isinstance(value, ast.AST):
+                if value._fields:
+                    pending.append(value)
+            elif isinstance(value, list):
+                for item in value:
+                    if isinstance(item, ast.AST) and item._fields:
+                        pending.append(item)
 
 
 class AssertionRewriter(ast.NodeVisitor):
@@ -773,10 +795,7 @@ class AssertionRewriter(ast.NodeVisitor):
             )
             self.statements.append(clear)
 
-        for stmt in self.statements:
-            for child in _traverse_node(stmt):
-                if getattr(child, "lineno", None) is None:
-                    _ = ast.copy_location(child, node)
+        _fill_assert_locations(self.statements, node)
         return self.statements
 
     # -- expressions ------------------------------------------------------

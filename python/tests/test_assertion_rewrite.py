@@ -667,3 +667,43 @@ def test_pruning_leaves_inflight_writes_alone(cache_dir: Path) -> None:
     assert _assertion_rewrite._write_cached(_FILE, _KEY, _some_code())
     assert not old.exists()
     assert temp.exists()
+
+
+def test_generated_nodes_do_not_need_generic_location_copies() -> None:
+    from unittest.mock import patch
+
+    # A comparison copies original expression spans. Synthesized nodes
+    # should share the assert span without a generic copy per AST node.
+    with patch.object(ast, "copy_location", wraps=ast.copy_location) as copy:
+        _ = _assertion_rewrite.rewrite_source(b"assert number == 2\n")
+    assert copy.call_count < 10
+
+
+def test_rewrite_locations_match_original_walk(monkeypatch: pytest.MonkeyPatch) -> None:
+    def reference(statements: list[ast.stmt], source: ast.Assert) -> None:
+        for statement in statements:
+            for child in ast.walk(statement):
+                if getattr(child, "lineno", None) is None:
+                    _ = ast.copy_location(child, source)
+
+    def positions(code: CodeType) -> list[object]:
+        return [
+            list(code.co_positions()),
+            *(positions(c) for c in code.co_consts if isinstance(c, CodeType)),
+        ]
+
+    # Dict expansion includes a None in the keys list. Nested calls carry
+    # their own ranges inside the larger multiline assert.
+    bodies = [*SHAPES.values(), "assert (\n    f(**{**kw})\n    == g(x)\n), 'multiline'"]
+    for body in bodies:
+        source = _module_source(body).encode()
+        actual = _assertion_rewrite.rewrite_source(source)
+        with monkeypatch.context() as m:
+            m.setattr(_assertion_rewrite, "_fill_assert_locations", reference)
+            expected = _assertion_rewrite.rewrite_source(source)
+        assert ast.dump(actual, include_attributes=True) == ast.dump(
+            expected, include_attributes=True
+        )
+        assert positions(compile(actual, "<test>", "exec")) == positions(
+            compile(expected, "<test>", "exec")
+        )
