@@ -5064,6 +5064,38 @@ def _generated_cases(
     return lead.cases, trail.cases, lead.indirect | trail.indirect
 
 
+_NONPLAIN_FLAGS: Final = (
+    inspect.CO_VARARGS
+    | inspect.CO_VARKEYWORDS
+    | inspect.CO_COROUTINE
+    | inspect.CO_GENERATOR
+    | inspect.CO_ASYNC_GENERATOR
+)
+
+
+def _plain_function(
+    func: types.FunctionType, registry: FixtureRegistry, module: types.ModuleType
+) -> bool:
+    """Prove the function needs no signature, marks, generated cases or fixtures."""
+    code = func.__code__
+    if (
+        code.co_argcount
+        or code.co_kwonlyargcount
+        or code.co_flags & _NONPLAIN_FLAGS
+        # Includes __wrapped__, __signature__, __test__, marks and arbitrary keywords.
+        or func.__dict__
+        # Python 3.14 can run user code when inspect.signature evaluates annotations.
+        or getattr(func, "__annotate__", None) is not None
+        or registry.autouse_names
+        or type(module) is not types.ModuleType
+        or "__getattr__" in vars(module)
+        or "pytest_generate_tests" in vars(module)
+    ):
+        return False
+    hooks = _hookwire_mod.hook_runner() if _hookwire_mod is not None else None
+    return hooks is None or not hooks.implements("pytest_generate_tests")
+
+
 def _collect_function(
     obj: object,
     name: str,
@@ -5097,6 +5129,35 @@ def _collect_function(
     where pytest would collect it.
     """
     func = _unwrap(obj)
+    if (
+        owner is None
+        and not parts
+        and not outer_marks
+        and outer_cases is None
+        and not outer_indirect
+        and context.block_segment is None
+        and obj is func
+        and type(func) is types.FunctionType
+        and _plain_function(func, registry, context.module)
+    ):
+        entry = _build_entry(context.rel_path, (name,), None, [], [])
+        context.plans.append(
+            ExecutionPlan(
+                id=entry["id"],
+                path=context.path,
+                module=context.module,
+                parts=(name,),
+                func=func,
+                owner=None,
+                closure=FixtureClosure(names=(), arg2defs={}, registry=registry),
+                fixture_params={},
+                direct_params={},
+                argnames=(),
+                marks=(),
+                record_own=0,
+            )
+        )
+        return [entry]
     if not inspect.isfunction(func):
         return []
     if _safe_getattr(func, "__test__", True) is False:

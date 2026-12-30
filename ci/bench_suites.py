@@ -49,10 +49,12 @@ def test_x(a,b): assert (a,b)!=(1,1)
         return ["test_stack.py"], [
             f"test_stack.py::test_x[{s}]" for s in ("a-b-c", "a-b-b-c", "a-c", "a-b-c")
         ]
-    if case in ("select", "collect", "whole"):
+    if case in ("select", "collect", "whole", "target"):
         names = [f"test_{i}" for i in range(4096)]
         (root / "test_s.py").write_text("".join(f"def {n}(): pass\n" for n in names))
         ids = [f"test_s.py::{n}" for n in names]
+        if case == "target":
+            return ids[:1], ids[:1]
         if case == "whole":
             return ["test_s.py"], ids
         return ids[::-1], ids[::-1]
@@ -166,6 +168,7 @@ if __name__ == "__main__":
             "collect",
             "select",
             "whole",
+            "target",
             "files",
             "assertions",
         ],
