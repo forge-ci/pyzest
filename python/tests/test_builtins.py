@@ -794,3 +794,28 @@ def test_pytests_generic_classes_are_subscriptable_from_rustest_and_the_shim() -
         _ = module.ExceptionInfo[ValueError]
     for name in ("FixtureDef", "CallInfo", "RaisesExc", "RaisesGroup", "StashKey"):
         _ = getattr(shim, name)[str]
+
+
+def test_fd_capture_empty_snapshot_skips_io_but_preserves_rewound_data(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    handle = _probe_fd(tmp_path / "target")
+    try:
+        capture = FdCapture(handle)
+        capture.start()
+        try:
+            with (
+                patch.object(capture.tmpfile, "read", side_effect=AssertionError("empty read")),
+                patch.object(
+                    capture.tmpfile, "truncate", side_effect=AssertionError("empty truncate")
+                ),
+            ):
+                assert capture.snap() == ""
+            _ = os.write(handle, b"preserve me")
+            _ = os.lseek(handle, 0, os.SEEK_SET)
+            assert capture.snap() == "preserve me"
+            assert capture.snap() == ""
+        finally:
+            capture.done()
+    finally:
+        os.close(handle)
