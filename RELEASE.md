@@ -25,3 +25,19 @@ If a job fails, inspect PyPI and GitHub before retrying failed jobs. If only
 the GitHub release failed, retry that job alone. Never replace a tag or
 reuse a version for different bytes. For a partial upload, investigate the
 published hashes and ship a fresh patch version if needed.
+
+## Native rehearsal
+
+Dispatch CI for native checks or Auto-release for the complete rehearsal.
+Use main, set candidate_sha to the exact current commit and keep dry_run
+enabled. Manual runs exercise Linux, macOS and Windows. Each installs
+an isolated launcher and runs process, path and environment tests against
+the checkout. Check the build jobs and confirm publish and release were
+skipped during a rehearsal. Each release build also compares the packaged
+entry points and platform adapter in the wheel and source archive.
+Keep only the current version in launcher/dist when checking locally.
+
+If a product test fails, reproduce with `bash ci/check.sh`. For an engine
+failure follow the native instructions in AGENTS.md. For an unexpected
+lint rerun, inspect proof eligibility and the base policy. Never treat a
+skipped lint job as evidence of successful package tests.

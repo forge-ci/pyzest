@@ -99,3 +99,16 @@ this table and [launcher checks](launcher/check.py) when behavior changes.
 
 See the [matched CPU and memory measurements](https://github.com/forge-ci/ci.yml/issues/802#issuecomment-8210669627)
 and [execution profiles](https://github.com/forge-ci/ci.yml/issues/802#issuecomment-8210906865).
+
+## Platform and validation defaults
+
+Keep resource policy in portable callers. Read native limits in
+`launcher/src/pyzest/platforms/` and put process ownership and path
+semantics behind the Rust platform facade described in AGENTS.md.
+Worker admission continues to use the caller's current environment.
+Do not infer resource availability from a cached build or lint result.
+
+A full lint proof covers all declared platforms. When proof is absent,
+out of date, sampled for audit or ineligible, CI runs lint. Always run
+the installed launcher tests. Judge changes in CI latency separately
+from the elapsed time of user test suites.
