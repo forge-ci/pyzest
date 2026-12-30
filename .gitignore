@@ -44,3 +44,5 @@ docs/superpowers/
 
 /launcher/target/
 /launcher/dist/
+
+/dylints/*/target/

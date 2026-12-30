@@ -1,0 +1,28 @@
+[package]
+name = "platform_boundary"
+version = "0.1.0"
+description = "Keep client host-platform selection inside pyzest-platform"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+dylint_linting = "=6.6.0"
+proc-macro2 = { version = "=1.0.106", default-features = false, features = ["span-locations"] }
+
+[package.metadata.rust-analyzer]
+rustc_private = true
+
+# Warnings are errors here, as in the pyzest-platform workspace.
+[lints.rust]
+warnings = "deny"
+
+[workspace]
+
+[profile.release]
+opt-level = 0
+lto = false
+codegen-units = 16
+strip = "none"
