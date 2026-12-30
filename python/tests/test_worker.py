@@ -2262,3 +2262,114 @@ def test_identical_import_paths_avoid_path_construction() -> None:
 
     with patch.object(_worker, "Path", side_effect=AssertionError("constructed Path")):
         assert _worker._is_same_file("test_x.py", "test_x.py")
+
+
+def test_required_arguments_skip_inspection_but_keep_fixture_closure(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from rustest import _worker
+
+    with (
+        patch.object(_worker, "_requested_argnames", wraps=_worker._requested_argnames) as args,
+        patch.object(_worker, "_generated_cases", wraps=_worker._generated_cases) as cases,
+        patch.object(_worker, "build_closure", wraps=_worker.build_closure) as closures,
+    ):
+        entries = collect_source(
+            tmp_path,
+            "test_required.py",
+            """
+            def test_plain(tmp_path, request): pass
+            def test_kw(*, request): pass
+            def test_default(request, value=1): pass
+            def test_pos(x, /, request): pass
+            """,
+        )
+    assert [entry["fixtures"] for entry in entries] == [
+        ["tmp_path", "request"],
+        ["request"],
+        ["request"],
+        ["request"],
+    ]
+    assert closures.call_count == 4
+    for probe in (args, cases):
+        inspected = {getattr(call.args[0], "__name__", "") for call in probe.call_args_list}
+        assert "test_plain" not in inspected
+        assert {"test_kw", "test_default", "test_pos"} <= inspected
+
+
+def test_required_fixture_reports_match_generic_collection(tmp_path: Path) -> None:
+    source = write(
+        tmp_path / "test_required.py",
+        """
+        import os
+        import pytest
+
+        # A dynamic module lookup disqualifies all shortcuts.
+        if os.environ.get("FORCE_GENERIC") == "1":
+            def __getattr__(name): raise AttributeError(name)
+
+        @pytest.fixture
+        def dep():
+            yield 4
+            with open("log", "a") as f: f.write("dep;")
+
+        @pytest.fixture
+        def twice(dep): return dep * 2
+
+        @pytest.fixture(params=[1, 2])
+        def n(request): return request.param
+
+        @pytest.fixture
+        def outer(n): return n
+
+        @pytest.fixture
+        def broken():
+            yield 3
+            raise ValueError("teardown failure")
+
+        def test_failure(twice): assert twice == 3
+        def test_pass(dep, twice, request): assert request.node.name == 'test_pass' and dep * 2 == twice
+        def test_param(outer): assert outer == 1
+        def test_missing(missing): pass
+        def test_teardown(broken): pass
+    """,
+    )
+
+    def run(force: str) -> list[dict[str, Any]]:
+        log = tmp_path / "log"
+        log.write_text("")
+        report = tmp_path / "results.json"
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "rustest",
+                "-n1",
+                "--no-pytest-fallback",
+                "--report-json",
+                str(report),
+                source.name,
+            ],
+            cwd=tmp_path,
+            env=dict(os.environ, FORCE_GENERIC=force),
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        assert result.returncode == 1, result.stdout + result.stderr
+        assert log.read_text() == "dep;dep;"
+        data = json.loads(report.read_text())
+        assert data["exit_code"] == 1 and not data["collection_errors"]
+        tests = data["tests"]
+        assert [t["status"] for t in tests] == [
+            "failed",
+            "passed",
+            "passed",
+            "failed",
+            "error",
+            "passed",
+        ]
+        assert "teardown failure" in tests[-1]["teardown_error"]
+        return [{k: v for k, v in item.items() if k != "duration"} for item in tests]
+
+    assert run("1") == run("0")
