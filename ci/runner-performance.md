@@ -4,6 +4,34 @@
 measurements. The CLI here imports the checkout's Rustest extension. A
 published launcher with an upstream pin can behave differently.
 
+## Build and test scheduling
+
+Use Soldr for builds, lint, tests and Maturin, including pre-commit and Poe.
+Sync with `--no-install-project` and run Poe with `uv run --no-sync poe` so
+uv does not build the extension before Soldr starts. Leave Cargo jobs, the
+compiler frontend, Rayon, Python CPU discovery and libtest at their defaults.
+Use `soldr status` to check cache and adaptive capacity. Repeat a launcher
+build in a fresh target directory to distinguish cache hits from Cargo
+reusing local outputs.
+
+On Linux for #77, Soldr 0.9.70 selected `--jobs-frontend=8` for the engine
+and returned two cache hits and zero misses for a fresh launcher target.
+These are observations on one host. Keep the pinned Dylint 6.6.0 compiler
+crash workaround under Soldr's control. LLVM remains necessary for the
+full-LTO extension (Forge #1844). The registry download and uv caches,
+main-only cache saves and manifest experiments are separate controls.
+
+The native filters share no worker pool. The failed-spawn test uses a
+nonexistent interpreter. The Windows heartbeat and interruption tests
+use separate temporary trees, a private heartbeat and a per-run probe.
+On Linux the same seven tests passed with automatic scheduling and with
+eight test threads. Seven Windows cases were ignored on Linux. The full
+engine suite passed 478 tests with automatic scheduling (eight ignored).
+To investigate a timeout, run only the affected test with `-- --nocapture`.
+Keep the two conformance gates in order because competing subprocesses
+previously caused a timeout reported as a divergence (P1b.2 task 5 §10.7).
+The single worker and CPU affinity below isolate benchmark measurements.
+
 ## Matched Linux runs
 
 Use GNU time, Python 3.12, the same Soldr and Rust toolchains and a quiet
@@ -12,7 +40,6 @@ host. Build each revision separately. Copy the same benchmark scripts
 into each checkout before measuring.
 
 ```sh
-export CARGO_BUILD_JOBS=2 RAYON_NUM_THREADS=2 PYTHON_CPU_COUNT=2
 export SOLDR_CODEGEN_BACKEND=llvm
 uv sync --frozen --all-extras --python 3.12 --no-install-project
 uv run --no-sync soldr maturin develop --release --locked

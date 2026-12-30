@@ -1,7 +1,7 @@
 """Build the documentation site.
 
-    uv run poe docs-build        # build once into site/_site
-    uv run poe docs              # build, serve on http://localhost:3000, rebuild on change
+    uv run --no-sync poe docs-build        # build once into site/_site
+    uv run --no-sync poe docs              # build, serve on http://localhost:3000, rebuild on change
 
 The pages are ``user_guide/*.md``, rendered with markdown-it into ``site/templates/``. They
 stay plain ``.md`` because rustest runs every Python block in them as a test in CI. The
@@ -408,7 +408,7 @@ def _tailwind(dest: Path) -> None:
         "tailwindcss"
     )
     if exe is None:
-        raise SystemExit("tailwindcss not found: run through `uv run --group docs`")
+        raise SystemExit("tailwindcss not found: run through `uv run --only-group docs`")
     env = {**os.environ, "TAILWINDCSS_VERSION": TAILWIND_VERSION}
     subprocess.run(
         [exe, "-i", str(SITE / "styles.css"), "-o", str(dest), "--minify"],

@@ -2,11 +2,11 @@
 # Validate installed artifacts outside the source import path.
 set -euo pipefail
 export SOLDR_CODEGEN_BACKEND=llvm
-export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
 export SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS=300
+python3 ci/test_scheduling.py
 python3 ci/test_release.py
 version=$(PYTHONPATH=ci python3 -c "from release import launcher_version; print(launcher_version())")
-soldr cargo build --release --locked -p pyzest -j 2
+soldr cargo build --release --locked -p pyzest
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
 export PYZEST_BINARY="${CARGO_TARGET_DIR:-$PWD/target}/release/pyzest"
 dist=$(mktemp -d)

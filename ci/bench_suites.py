@@ -1,6 +1,6 @@
 """Compare two Linux release checkouts in alternating order, one worker at a time.
 
-Build each with Soldr LLVM and maturin develop --release --locked.
+Build each with SOLDR_CODEGEN_BACKEND=llvm soldr maturin develop --release --locked.
 Example: .venv/bin/python ci/bench_suites.py ../before . collect select whole
 Use --cold for fresh per-run directories. The first run per arm is excluded.
 --legacy-collision explicitly expects the old false green only in the first arm.

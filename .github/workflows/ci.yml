@@ -72,8 +72,6 @@ jobs:
     timeout-minutes: 12
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/launcher/target
-      PYTHON_CPU_COUNT: "2"
-      RAYON_NUM_THREADS: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -111,10 +109,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
-      CARGO_BUILD_JOBS: "2"
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
-      RAYON_NUM_THREADS: "2"
-      PYTHON_CPU_COUNT: "2"
       SOLDR_CODEGEN_BACKEND: llvm
       SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS: "300"
     steps:

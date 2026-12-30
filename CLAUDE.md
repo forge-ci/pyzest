@@ -104,13 +104,13 @@ scripts/api_json.py           # API reference data, read statically from python/
 
 ### Initial Setup
 ```bash
-uv sync --all-extras          # Install dependencies
-uv run maturin develop        # Build Rust extension
+uv sync --all-extras --no-install-project          # Install dependencies
+uv run --no-sync soldr maturin develop --locked        # Build Rust extension
 ```
 
 ### Building
 ```bash
-uv run maturin develop        # Rebuild Rust extension after changes
+uv run --no-sync soldr maturin develop --locked        # Rebuild Rust extension after changes
 poe dev                       # Alias for above
 poe build                     # Build package for distribution
 ```
@@ -118,14 +118,14 @@ poe build                     # Build package for distribution
 ### Testing
 ```bash
 # Python unit tests
-uv run poe pytests
-uv run pytest python/tests -v
+uv run --no-sync poe pytests
+uv run --no-sync pytest python/tests -v
 
 # Integration tests
-uv run pytest tests/ examples/tests/ -v
+uv run --no-sync pytest tests/ examples/tests/ -v
 
 # Run with rustest itself -- there is one engine
-uv run python -m rustest tests/ examples/tests/ -v
+uv run --no-sync python -m rustest tests/ examples/tests/ -v
 
 # Rust tests. TWO flags, both required.
 #
@@ -135,9 +135,7 @@ uv run python -m rustest tests/ examples/tests/ -v
 # wall of `undefined symbol: PyObject_GetAttr`-style errors. Windows links `pythonXY.lib`
 # either way, so omitting the flag appears to work locally and breaks CI.
 #
-# `--test-threads=1` is required, not optional: these drive real Python worker pools, and
-# running them concurrently produces spurious subprocess timeouts.
-cargo test --no-default-features -- --test-threads=1
+soldr cargo test -p rustest-core --no-default-features
 
 # ON WINDOWS, the test binary needs the Python DLL directory on PATH or it exits
 # 0xc0000135 (STATUS_DLL_NOT_FOUND) before running anything -- it links pythonXY.dll and
@@ -148,34 +146,34 @@ cargo test --no-default-features -- --test-threads=1
 # Adjust the version to whatever `uv python list` says the project resolves.
 
 # Example tests
-uv run rustest examples/tests/
+uv run --no-sync rustest examples/tests/
 ```
 
 ### Formatting (REQUIRED before commits)
 ```bash
 # Rust - ALWAYS run for Rust changes
-cargo fmt
-cargo fmt --check             # Verify formatting
+soldr cargo fmt
+soldr cargo fmt --check             # Verify formatting
 
 # Python - ALWAYS run for Python changes
-uv run ruff format python
-uv run ruff format --check python
+uv run --no-sync ruff format python
+uv run --no-sync ruff format --check python
 ```
 
 ### Linting
 ```bash
 # Rust
-cargo clippy --lib -- -D warnings
+soldr cargo clippy --lib -- -D warnings
 
 # Python
-uv run ruff check python
-uv run ty check              # Type checking (strict: every rule at error)
+uv run --no-sync ruff check python
+uv run --no-sync ty check              # Type checking (strict: every rule at error)
 ```
 
 ### Pre-commit (runs all checks)
 ```bash
-uv run pre-commit install     # One-time setup
-uv run pre-commit run --all-files
+uv run --no-sync pre-commit install     # One-time setup
+uv run --no-sync pre-commit run --all-files
 ```
 
 ### Task Runner Shortcuts
@@ -198,7 +196,7 @@ failure rooted in `import ssl`, because the uv-managed interpreter is missing
 
 ```bash
 uv python install --reinstall cpython-3.14.2
-uv run pre-commit run --all-files
+uv run --no-sync pre-commit run --all-files
 ```
 
 This is machine-global and rebuilds the project venv, so it is not something to do in the
@@ -209,7 +207,7 @@ interpreter: the freethreaded and standard builds ship different OpenSSL builds.
 
 ### Rust
 - Follow standard Rust conventions (rustfmt)
-- Use `cargo clippy` with `-D warnings` (treat warnings as errors)
+- Use `soldr cargo clippy` with `-D warnings` (treat warnings as errors)
 - Document public APIs with doc comments
 - Use `rayon` for parallelization where appropriate
 
@@ -249,31 +247,31 @@ interpreter: the freethreaded and standard builds ship different OpenSSL builds.
 **CRITICAL**: Before any commit, ALL of the following must pass. CI will fail otherwise:
 
 ### Rust Changes
-- `cargo fmt` - Format code
-- `cargo fmt --check` - Verify formatting passes
-- `cargo clippy --lib -- -D warnings` - No lint warnings
-- `cargo build` - Must compile without errors
+- `soldr cargo fmt` - Format code
+- `soldr cargo fmt --check` - Verify formatting passes
+- `soldr cargo clippy --lib -- -D warnings` - No lint warnings
+- `soldr cargo build` - Must compile without errors
 
 ### Python Changes
-- `uv run ruff format python` - Format code
-- `uv run ruff check python` - No lint errors
-- `uv run ty check` - **ALL type checks must pass**
+- `uv run --no-sync ruff format python` - Format code
+- `uv run --no-sync ruff check python` - No lint errors
+- `uv run --no-sync ty check` - **ALL type checks must pass**
 
 ### All Changes
-- `uv run pre-commit run --all-files` - Run complete check suite
+- `uv run --no-sync pre-commit run --all-files` - Run complete check suite
 
 ### Tests (ALL must pass)
-- `cargo test --no-default-features -- --test-threads=1` - Rust unit tests (both flags required; see above)
-- `uv run pytest python/tests -v` - Python unit tests (via pytest)
-- `uv run pytest tests/ examples/tests/ -v` - Integration tests (via pytest)
-- `uv run python -m rustest tests/ examples/tests/ -v` - Integration tests (via rustest)
+- `soldr cargo test -p rustest-core --no-default-features` - Rust unit tests (see linking notes above)
+- `uv run --no-sync pytest python/tests -v` - Python unit tests (via pytest)
+- `uv run --no-sync pytest tests/ examples/tests/ -v` - Integration tests (via pytest)
+- `uv run --no-sync python -m rustest tests/ examples/tests/ -v` - Integration tests (via rustest)
 - Documentation code blocks - README and docs Python examples are tested
 
 **CI will fail if ANY of the following exist**:
 - Type errors (ty)
-- Formatting issues (cargo fmt, ruff format)
+- Formatting issues (soldr cargo fmt, ruff format)
 - Linting errors (clippy, ruff check)
-- Compile errors (cargo build)
+- Compile errors (soldr cargo build)
 - **Test failures** (pytest, rustest, or documentation code blocks)
 
 ## Testing Requirements
@@ -310,8 +308,8 @@ Tests are run through multiple runners to ensure compatibility:
 
 ### Modifying Rust core
 1. Make changes in `src/`
-2. Run `cargo test --no-default-features -- --test-threads=1` for Rust tests
-3. Run `uv run maturin develop` to rebuild
+2. Run `soldr cargo test -p rustest-core --no-default-features` for Rust tests
+3. Run `uv run --no-sync soldr maturin develop --locked` to rebuild
 4. Run Python tests to verify integration
 
 ## CI/CD Pipeline
@@ -325,7 +323,7 @@ The CI workflow (`ci.yml`) runs all checks across Python 3.12-3.14. **ALL must p
 - Documentation code block validation
 
 ### Code Quality
-- Formatting checks (cargo fmt, ruff format)
+- Formatting checks (soldr cargo fmt, ruff format)
 - Linting (clippy, ruff check)
 - Type checking (ty)
 - Rust compilation
@@ -339,7 +337,7 @@ zensical/MkDocs; there is no `great-docs.yml`, `zensical.toml` or `mkdocs.yml`, 
 CLI is needed.
 
 - Build: `poe docs-build` once, or `poe docs` to build, serve http://localhost:3000 and
-  rebuild on change. Both run `uv run --group docs python scripts/build_site.py ...`; a full
+  rebuild on change. Both run `uv run --only-group docs python scripts/build_site.py ...`; a full
   build takes a few seconds. The only prerequisite is uv.
 - Content: `user_guide/` is a flat directory of `.md` files; the six beginner pages carry an
   `intro-` prefix. `README.md` is the GitHub and PyPI page only, so a `termshow` shortcode
@@ -402,7 +400,7 @@ recorder exists so it cannot.
 
 **The docs toolchain is a dependency *group*, not an extra.** The `[dependency-groups] docs`
 group (griffe, jinja2, markdown-it-py, mdit-py-plugins, pygments, pytailwindcss) is
-installed only by `uv run --group docs`, so `uv sync --all-extras` (CI, the conformance
+installed only by `uv run --only-group docs`, so `uv sync --all-extras` (CI, the conformance
 gates) never pulls it. None of it registers a pytest plugin today, but the conformance gates
 run real pytest out of `.venv` and must keep loading exactly what an unpolluted pytest
 loads, so keep it that way. There is no separate `.venv-docs`.
@@ -484,17 +482,17 @@ For compatibility with pytest-codeblocks, `<!--pytest.mark.skip-->` and `<!--pyt
 2. **Import everything needed**: Include all imports in the code block
 3. **Use complete examples**: Provide full context so the code can execute standalone
 4. **Skip conceptual examples**: Use `<!--rustest.mark.skip-->` for pseudo-code or incomplete snippets
-5. **Test before committing**: Run `uv run python -m rustest README.md` locally
+5. **Test before committing**: Run `uv run --no-sync python -m rustest README.md` locally
 
 #### Testing Documentation Locally
 
 ```bash
 # One page, verbosely
-uv run python -m rustest user_guide/fixtures.md -v
+uv run --no-sync python -m rustest user_guide/fixtures.md -v
 
 # The exact CI line -- markdown must be NAMED, not walked: a directory argument collects
 # no `.md` (pytest walking the same tree collects none either).
-uv run python -m rustest README.md user_guide/*.md
+uv run --no-sync python -m rustest README.md user_guide/*.md
 ```
 
 #### Common Patterns

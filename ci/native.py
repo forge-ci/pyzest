@@ -21,8 +21,6 @@ def build_launcher() -> Path:
             "--locked",
             "-p",
             "pyzest",
-            "-j",
-            "2",
             "--message-format=json-render-diagnostics",
         ],
         encoding="utf-8",
@@ -83,7 +81,6 @@ def main() -> None:
         "ctrl_c",
         "capitalised_test_directory",
         "normcase_kelvin",
-        "--test-threads=1",
     )
 
 

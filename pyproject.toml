@@ -90,7 +90,7 @@ dev = [
 # nothing here registers a pytest plugin today, and keeping the docs toolchain out of that
 # environment means nothing added to it later can change what the gates' pytest loads.
 #
-# `poe docs` / `poe docs-build` run it with `uv run --group docs`. pytailwindcss fetches
+# `poe docs` / `poe docs-build` run it with `uv run --only-group docs`. pytailwindcss fetches
 # Tailwind's standalone binary, so the site needs no Node; the version it fetches is pinned
 # in `scripts/build_site.py`.
 docs = [
@@ -118,20 +118,25 @@ module-name = "rustest.rust"
 python-source = "python"
 compatibility = "manylinux2014"
 
+[tool.poe]
+# Avoid Poe adding an implicit uv run that builds the project before Soldr.
+executor.type = "simple"
+
 [tool.poe.tasks]
-build = "uv build"
-dev = "uv run maturin develop"
-fmt = "cargo fmt"
-lint = "uv run --all-extras ruff check python conformance"
-typecheck = "uv run --all-extras ty check"
-pytests = "uv run pytest python/tests -v"
-tests = "uv run rustest tests/ examples/tests/"
+build.cmd = "soldr maturin build --locked --release --sdist --out dist"
+build.env.SOLDR_CODEGEN_BACKEND = "llvm"
+dev = "uv run --no-sync soldr maturin develop --locked"
+fmt = "soldr cargo fmt"
+lint = "uv run --no-sync ruff check python conformance"
+typecheck = "uv run --no-sync ty check"
+pytests = "uv run --no-sync pytest python/tests -v"
+tests = "uv run --no-sync rustest tests/ examples/tests/"
 # Re-records the terminal sessions the documentation site plays. See `demos/README.md`.
 demos = "python scripts/record_demos.py"
 # The documentation site: `docs` builds it, serves it on http://localhost:3000 and rebuilds
 # on every change; `docs-build` builds it once into `site/_site`.
-docs = "uv run --group docs python scripts/build_site.py serve"
-docs-build = "uv run --group docs python scripts/build_site.py build"
+docs = "uv run --only-group docs python scripts/build_site.py serve"
+docs-build = "uv run --only-group docs python scripts/build_site.py build"
 
 [tool.ruff]
 line-length = 100
