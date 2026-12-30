@@ -21,8 +21,9 @@ OVERRIDE = re.compile(
     r"SOLDR_JOBS|SOLDR_ADAPTIVE_ADMISSION|SOLDR_NATIVE_CACHE|ZCCACHE_DISABLE|"
     r"ZCCACHE_FRONTEND_JOBS|ZCCACHE_MAX_PARALLEL_COMPILES|RUSTC_WRAPPER|"
     r"RUSTC_WORKSPACE_WRAPPER|CARGO_BUILD_RUSTC_(?:WORKSPACE_)?WRAPPER|SOLDR_RUSTC_WRAPPER)\b"
-    # Match the option itself, including computed values such as -j "$(nproc)".
-    r"""|(?<![\w-])-j(?=[\s\d$'"=])"""
+    # Cargo accepts signed nonzero counts (negative means relative to CPU count)
+    # and clusters like -qj+2. Keep separate, quoted and computed arguments covered.
+    r"""|(?<![\w-])-[qrv]*j(?=[\s$'"=]|[+-]?0*[1-9][0-9]*\b)"""
     r"|(?<!\w)(?:--jobs|--test-threads|-Z\s*threads)\b"
     r"|--config(?:=|\s+)['\"]?build\.jobs\s*="
     r"|\bsoldr\b.*?--no-cache\b"
@@ -239,6 +240,15 @@ build.env.SOLDR_CODEGEN_BACKEND = "llvm"
                 self.assertEqual(violations(workflow, command), [])
         for name in ("README.md", "launcher/check.py", "ci/bench_runner.py"):
             self.assertEqual(violations(Path(name), "PYZEST_WORKERS=1 pyzest -n=1"), [])
+
+    def test_short_cargo_jobs(self) -> None:
+        path = Path("ci/check.sh")
+        for option in ("-j2", "-j+2", "-j-1", "-j+02", "-j=-1", "-qj+2", "-rj-1"):
+            with self.subTest(option=option):
+                self.assertTrue(violations(path, f"soldr cargo build {option} --locked -p pyzest"))
+        for option in ("-jbad", "-j+0", "-j-0", "--message-format=json"):
+            with self.subTest(option=option):
+                self.assertEqual(violations(path, f"soldr cargo build {option}"), [])
 
     def test_entrypoint_overrides(self) -> None:
         for name, command in (

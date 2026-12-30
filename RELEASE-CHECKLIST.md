@@ -216,7 +216,13 @@ Run in order. Nothing here has side effects beyond the working tree.
 - [ ] `uv run --no-sync pytest tests/ examples/tests/` · `uv run --no-sync python -m rustest tests/ examples/tests/`
 - [ ] `uv run --no-sync python -m rustest README.md user_guide/*.md`
 - [ ] `uv run --no-sync ruff format --check python conformance` · `uv run --no-sync ruff check python conformance`
-      · `uv run --no-sync ty check --extra-search-path launcher/src`
+- [ ] After the test suites, install the documentation dependencies for whole-tree type checking.
+      Keep the Soldr-built extension in place.
+
+      ```bash
+      uv sync --inexact --frozen --all-extras --group docs --no-install-project
+      uv run --no-sync ty check --extra-search-path launcher/src
+      ```
 - [ ] `poe docs-build` — needs only uv
 - [ ] Confirm `git merge-tree --write-tree origin/main HEAD` still reports the §1.2 set and
       nothing new.
