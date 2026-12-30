@@ -632,16 +632,8 @@ mod tests {
         DEFAULT_PYTHON_CLASSES, DEFAULT_PYTHON_FILES, DEFAULT_PYTHON_FUNCTIONS,
     };
 
-    /// An absolute path with a native prefix, so the posix rewrite is actually exercised.
-    #[cfg(windows)]
-    const ROOT: &str = r"C:\repo";
-    #[cfg(not(windows))]
-    const ROOT: &str = "/repo";
-
-    #[cfg(windows)]
-    const ROOT_POSIX: &str = "C:/repo";
-    #[cfg(not(windows))]
-    const ROOT_POSIX: &str = "/repo";
+    use pyzest_platform::TEST_ROOT as ROOT;
+    use pyzest_platform::TEST_ROOT_POSIX as ROOT_POSIX;
 
     fn owned(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| (*s).to_string()).collect()

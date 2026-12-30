@@ -35,15 +35,7 @@ pub(crate) fn file_stem_lossy(path: &Path) -> String {
 ///
 /// Only Windows separators are rewritten: on unix a backslash is a legal filename byte
 /// and rewriting it would corrupt the path.
-#[cfg(windows)]
-pub(crate) fn to_posix(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
-}
-
-#[cfg(not(windows))]
-pub(crate) fn to_posix(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
+pub(crate) use pyzest_platform::to_posix;
 
 /// The interpreter the **real** worker runs under in Rust tests.
 ///
@@ -57,11 +49,7 @@ pub(crate) fn test_python() -> String {
     if let Ok(python) = std::env::var("RUSTEST_TEST_PYTHON") {
         return python;
     }
-    let venv = Path::new(env!("CARGO_MANIFEST_DIR")).join(if cfg!(windows) {
-        ".venv/Scripts/python.exe"
-    } else {
-        ".venv/bin/python"
-    });
+    let venv = Path::new(env!("CARGO_MANIFEST_DIR")).join(pyzest_platform::VENV_PYTHON);
     if venv.is_file() {
         return venv.to_string_lossy().into_owned();
     }

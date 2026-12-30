@@ -392,15 +392,7 @@ pub fn matches_file_pattern(basename: &str, patterns: &[String]) -> bool {
 /// and function name — the two are identical, so the blast radius is ~zero. The
 /// divergence is pinned by `normcase_kelvin_sign_is_an_accepted_divergence` so Task 5's
 /// oracle diff sees a documented waiver rather than a surprise.
-#[cfg(windows)]
-fn normcase(s: &str) -> std::borrow::Cow<'_, str> {
-    std::borrow::Cow::Owned(s.replace('/', "\\").to_lowercase())
-}
-
-#[cfg(not(windows))]
-fn normcase(s: &str) -> std::borrow::Cow<'_, str> {
-    std::borrow::Cow::Borrowed(s)
-}
+use pyzest_platform::normcase;
 
 /// `fnmatch.fnmatch(name, pattern)`.
 pub(super) fn fnmatch(name: &str, pattern: &str) -> bool {
@@ -1079,7 +1071,7 @@ pub(crate) fn resolve_cache_dir(rootdir: &Path, ini: Option<String>) -> PathBuf 
 fn expand_vars(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
-    while let Some(at) = rest.find(|c| c == '$' || (cfg!(windows) && c == '%')) {
+    while let Some(at) = rest.find(pyzest_platform::env_marker) {
         out.push_str(&rest[..at]);
         let tail = &rest[at..];
         let (name, len) = if let Some(braced) = tail.strip_prefix("${") {
@@ -2414,45 +2406,69 @@ codeblocks = \"true\"
         assert!(!matches_file_pattern("arch", &pats(&["{arch}"])));
     }
 
-    #[cfg(windows)]
     #[test]
-    fn fnmatch_is_case_insensitive_on_windows() {
-        // fnmatch.fnmatch normcases both sides; ntpath.normcase case-folds on Windows.
-        assert!(matches_file_pattern("TEST_FOO.PY", &pats(&["test_*.py"])));
-        assert!(matches_name_pattern("TEST_FOO", &pats(&["test_*"])));
+    fn expand_vars_preserves_missing_names() {
+        assert_eq!(super::expand_vars("$PATH"), std::env::var("PATH").unwrap());
+        let missing = "$PYZEST_NONEXISTENT_ENV_VAR_FOR_TEST";
+        assert_eq!(super::expand_vars(missing), missing);
     }
 
-    #[cfg(windows)]
-    #[test]
-    fn normcase_kelvin_sign_is_an_accepted_divergence() {
-        // PINS A KNOWN, ACCEPTED DIVERGENCE — not a claim of pytest parity.
-        //
-        // `ntpath.normcase` is `_LCMapStringEx(_LOCALE_NAME_INVARIANT, _LCMAP_LOWERCASE, ...)`,
-        // which leaves U+212A KELVIN SIGN, U+1E9E CAPITAL SHARP S and U+0130 CAPITAL I
-        // WITH DOT untouched. Rust's `to_lowercase` (== Python `str.lower`) folds all
-        // three. Verified against CPython 3.14.2:
-        //
-        //     os.path.normcase("test_\u{212a}.py") == "test_\u{212a}.py"   (unchanged)
-        //     "test_\u{212a}.py".lower()           == "test_k.py"
-        //     fnmatch.fnmatch("test_\u{212a}.py", "test_k*.py") is False
-        //
-        // So real pytest would NOT collect this file and we WOULD. Task 5's oracle diff
-        // should waive this case rather than treat it as a defect. ASCII names — every
-        // realistic module/class/function name — are unaffected.
-        assert!(
-            matches_file_pattern("test_\u{212a}.py", &pats(&["test_k*.py"])),
-            "expected our to_lowercase-based normcase to match; real pytest returns false"
-        );
-        // Same divergence on the name-matching path's glob branch.
-        assert!(matches_name_pattern("test_\u{212a}", &pats(&["test_k*"])));
-        // The prefix path never normcases, so it agrees with pytest here.
-        assert!(!matches_name_pattern("test_\u{212a}", &pats(&["test_k"])));
+    pyzest_platform::win_test! {
+        #[test]
+        fn expand_vars_supports_percent_names() {
+            assert_eq!(super::expand_vars("%PATH%"), std::env::var("PATH").unwrap());
+        }
     }
 
-    #[cfg(not(windows))]
-    #[test]
-    fn fnmatch_is_case_sensitive_off_windows() {
-        assert!(!matches_file_pattern("TEST_FOO.PY", &pats(&["test_*.py"])));
-        assert!(!matches_name_pattern("TEST_FOO", &pats(&["test_*"])));
+    pyzest_platform::unix_test! {
+        #[test]
+        fn expand_vars_preserves_percent_names() {
+            assert_eq!(super::expand_vars("%PATH%"), "%PATH%");
+        }
+    }
+
+    pyzest_platform::win_test! {
+        #[test]
+        fn fnmatch_is_case_insensitive_on_windows() {
+            // fnmatch.fnmatch normcases both sides; ntpath.normcase case-folds on Windows.
+            assert!(matches_file_pattern("TEST_FOO.PY", &pats(&["test_*.py"])));
+            assert!(matches_name_pattern("TEST_FOO", &pats(&["test_*"])));
+        }
+    }
+
+    pyzest_platform::win_test! {
+        #[test]
+        fn normcase_kelvin_sign_is_an_accepted_divergence() {
+            // PINS A KNOWN, ACCEPTED DIVERGENCE — not a claim of pytest parity.
+            //
+            // `ntpath.normcase` is `_LCMapStringEx(_LOCALE_NAME_INVARIANT, _LCMAP_LOWERCASE, ...)`,
+            // which leaves U+212A KELVIN SIGN, U+1E9E CAPITAL SHARP S and U+0130 CAPITAL I
+            // WITH DOT untouched. Rust's `to_lowercase` (== Python `str.lower`) folds all
+            // three. Verified against CPython 3.14.2:
+            //
+            //     os.path.normcase("test_\u{212a}.py") == "test_\u{212a}.py"   (unchanged)
+            //     "test_\u{212a}.py".lower()           == "test_k.py"
+            //     fnmatch.fnmatch("test_\u{212a}.py", "test_k*.py") is False
+            //
+            // So real pytest would NOT collect this file and we WOULD. Task 5's oracle diff
+            // should waive this case rather than treat it as a defect. ASCII names — every
+            // realistic module/class/function name — are unaffected.
+            assert!(
+                matches_file_pattern("test_\u{212a}.py", &pats(&["test_k*.py"])),
+                "expected our to_lowercase-based normcase to match; real pytest returns false"
+            );
+            // Same divergence on the name-matching path's glob branch.
+            assert!(matches_name_pattern("test_\u{212a}", &pats(&["test_k*"])));
+            // The prefix path never normcases, so it agrees with pytest here.
+            assert!(!matches_name_pattern("test_\u{212a}", &pats(&["test_k"])));
+        }
+    }
+
+    pyzest_platform::unix_test! {
+        #[test]
+        fn fnmatch_is_case_sensitive_off_windows() {
+            assert!(!matches_file_pattern("TEST_FOO.PY", &pats(&["test_*.py"])));
+            assert!(!matches_name_pattern("TEST_FOO", &pats(&["test_*"])));
+        }
     }
 }
