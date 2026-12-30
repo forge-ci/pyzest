@@ -10,6 +10,8 @@ Imported only when a run is being handed over, never on the ``import rustest`` p
 
 from __future__ import annotations
 
+from rustest import platforms as _host
+from .platforms import process as _process
 import importlib.util
 import os
 import re
@@ -101,7 +103,7 @@ def remember(
         pass
 
 
-_WINDOWS = sys.platform == "win32"
+_WINDOWS = _host.windows()
 
 
 #: ``pytest11`` entry-point plugins pytest auto-loads and rustest runs without.  Everything
@@ -635,7 +637,7 @@ def _wait_interruptible(child: subprocess.Popen[bytes]) -> tuple[int, bool]:
                     child.terminate()
                 elif not _WINDOWS:
                     # its own process group: the terminal's Ctrl-C did not reach it
-                    os.killpg(child.pid, signal.SIGINT)
+                    _process.interrupt_group(child.pid)
                 interrupted = True
     finally:
         if previous is not None:
@@ -673,20 +675,13 @@ def stop_handed() -> None:
 
 
 def _kill_tree(child: subprocess.Popen[bytes]) -> None:
-    import signal
-    import subprocess
-
     if child.poll() is not None:
         return
-    if _WINDOWS:
-        _ = subprocess.run(
-            ["taskkill", "/F", "/T", "/PID", str(child.pid)], capture_output=True, check=False
-        )
-    else:
-        try:
-            os.killpg(child.pid, signal.SIGKILL)  # its own session: the whole group
-        except OSError:
-            pass
+    try:
+        _process.terminate_tree(child.pid)
+    except OSError:
+        if _WINDOWS:
+            raise
     _ = child.wait()
 
 
@@ -958,8 +953,7 @@ def run(
     if not (bool(report_json) or llm or collect_only):
         if not _WINDOWS:
             # pytest *becomes* this process: signals, stdin, process group and exit code are its own.
-            sys.stdout.flush()
-            os.execv(sys.executable, command)
+            _process.replace_python(command)
         return _wait(subprocess.Popen(command))
     handle, path = tempfile.mkstemp(prefix="rustest-report-", suffix=".json")
     os.close(handle)

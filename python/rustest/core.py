@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from rustest import platforms as _host
 import contextlib
 import io
 import json
@@ -659,9 +660,7 @@ def _sep(sepchar: str, title: str | None = None) -> str:
     would put every separator one character past pytest's on the platform this repository is
     developed on, which is exactly where such a difference goes unnoticed.
     """
-    fullwidth = _terminal_width()
-    if sys.platform == "win32":
-        fullwidth -= 1
+    fullwidth = _terminal_width() - _host.terminal_margin()
     if title is not None:
         fill = sepchar * max((fullwidth - len(title) - 2) // (2 * len(sepchar)), 1)
         line = f"{fill} {title} {fill}"

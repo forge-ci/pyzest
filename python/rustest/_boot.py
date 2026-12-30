@@ -25,6 +25,7 @@ parent's ``__main__``, which is now this small module rather than the whole work
 
 from __future__ import annotations
 
+from rustest import platforms as _host
 import marshal
 import os
 import sys
@@ -141,7 +142,7 @@ def main() -> int:
     """Run the worker, importing through the bundle where that is faster."""
     directory = os.environ.get(ENV)
     bundle = None
-    if sys.platform == "win32" and directory:
+    if _host.windows() and directory is not None and directory != "":
         bundle = Bundle(os.path.join(directory, f"bytecode-{sys.implementation.cache_tag}.bin"))
         bundle.install()
     from rustest import _worker

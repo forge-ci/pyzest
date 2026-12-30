@@ -3,8 +3,9 @@ rest natively -- and every guard that sends the whole session to pytest instead.
 
 from __future__ import annotations
 
+from . import platforms as native
+from .platforms import alive as _alive
 import json
-import os
 import signal
 import subprocess
 import sys
@@ -651,19 +652,6 @@ def test_pytest_exit_in_a_handed_test_with_a_controller_goes_to_pytest(tmp_path:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def _alive(pid: int) -> bool:
-    if sys.platform == "win32":
-        listed = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True
-        ).stdout
-        return str(pid) in listed
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 def _wait_for(path: Path, seconds: float = 30) -> bool:
     deadline = time.time() + seconds
     while not path.exists() and time.time() < deadline:
@@ -914,10 +902,7 @@ def test_killing_rustest_during_the_overlap_ends_the_handed_tree(tmp_path: Path)
             int((tree / name).read_text(encoding="utf-8"))
             for name in ("child.pid", "grandchild.pid")
         ]
-        if sys.platform == "win32":
-            rustest.kill()
-        else:
-            rustest.send_signal(signal.SIGTERM)
+        native.interrupt(rustest)
         _ = rustest.wait(timeout=30)
         deadline = time.time() + 10
         while any(_alive(pid) for pid in pids) and time.time() < deadline:
@@ -927,10 +912,7 @@ def test_killing_rustest_during_the_overlap_ends_the_handed_tree(tmp_path: Path)
         rustest.kill()
         for pid in pids:
             if _alive(pid):
-                if sys.platform == "win32":
-                    _ = subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], check=False)
-                else:
-                    os.kill(pid, signal.SIGKILL)
+                native.kill(pid)
 
 
 def test_the_watch_flag_stops_at_the_handed_pytest(tmp_path: Path) -> None:

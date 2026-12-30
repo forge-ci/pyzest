@@ -87,19 +87,6 @@ pub enum Kind {
     Unreadable,
 }
 
-impl Kind {
-    /// The stable baseline spelling of this kind.
-    pub fn slug(self) -> &'static str {
-        match self {
-            Kind::HostCfg => "host_cfg",
-            Kind::NativeApi => "native_api",
-            Kind::ConcreteTree => "concrete_tree",
-            Kind::Selector => "selector",
-            Kind::Unreadable => "unreadable",
-        }
-    }
-}
-
 impl fmt::Display for Kind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {

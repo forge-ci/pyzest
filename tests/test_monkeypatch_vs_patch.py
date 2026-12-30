@@ -1,5 +1,6 @@
 """Test monkeypatch fixture as an alternative to unittest.mock.patch."""
 
+from rustest import platforms as _host
 import pytest
 
 
@@ -49,12 +50,9 @@ def test_monkeypatch_module_attribute(monkeypatch):
     """Test patching a module attribute."""
     import sys
 
-    # Save original value
-    original_platform = sys.platform
-
     # Patch it
     monkeypatch.setattr(sys, "platform", "test_platform")
-    assert sys.platform == "test_platform"
+    assert _host.host_tag() == "test_platform"
 
     # After test, it should be restored automatically
 

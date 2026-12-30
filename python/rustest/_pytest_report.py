@@ -122,16 +122,9 @@ def _watch_rustest() -> None:
                 pass
         except OSError:
             pass
-        if os.name == "nt":
-            import subprocess
+        from rustest.platforms.process import terminate_tree
 
-            _ = subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(os.getpid())], capture_output=True
-            )
-        else:
-            import signal
-
-            os.killpg(os.getpid(), signal.SIGKILL)  # its own session (`start_new_session`)
+        terminate_tree(os.getpid())
         os._exit(1)
 
     threading.Thread(target=watch, name="rustest-watch", daemon=True).start()

@@ -10,6 +10,7 @@ This module tests the pytest compatibility features including:
 
 from __future__ import annotations
 
+from rustest import platforms as _host
 import sys
 from typing import Any, override
 import warnings
@@ -656,11 +657,10 @@ class TestSkipifSignatures:
 
     def test_skipif_with_keyword_reason(self):
         """Test skipif with reason as keyword argument."""
-        import sys
         from rustest.decorators import mark
 
         # This is the modern pytest style
-        @mark.skipif(sys.platform == "nonexistent", reason="Never skips")
+        @mark.skipif(_host.host_tag() == "nonexistent", reason="Never skips")
         def dummy_test():
             pass
 
@@ -672,11 +672,10 @@ class TestSkipifSignatures:
 
     def test_skipif_with_positional_reason(self):
         """Test skipif with reason as positional argument (older pytest style)."""
-        import sys
         from rustest.decorators import mark
 
         # This is the older pytest style - should also work
-        @mark.skipif(sys.platform == "nonexistent", "Never skips")
+        @mark.skipif(_host.host_tag() == "nonexistent", "Never skips")
         def dummy_test():
             pass
 

@@ -1,5 +1,6 @@
 """Comprehensive tests for asyncio support via @mark.asyncio."""
 
+from rustest import platforms as _host
 import asyncio
 import sys
 
@@ -205,7 +206,7 @@ class TestMixedClass:
 
 # Test skipif with async
 @mark.asyncio
-@mark.skipif(sys.platform == "win32", reason="Test on Unix only")
+@mark.skipif(_host.host_tag() == "win32", reason="Test on Unix only")
 async def test_async_skipif():
     """Test async with skipif mark."""
     result = await async_add(1, 2)

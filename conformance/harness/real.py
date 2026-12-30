@@ -197,7 +197,9 @@ class RealTarget:
 
     @property
     def python(self) -> Path:
-        return self.venv / "Scripts" / "python.exe" if os.name == "nt" else self.venv / "bin/python"
+        from .platforms import interpreter
+
+        return interpreter(self.venv)
 
 
 def load_target(name: str) -> RealTarget:

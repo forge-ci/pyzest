@@ -22,6 +22,7 @@ row is anchored to the oracle rather than to a hand-written expectation.
 
 from __future__ import annotations
 
+from rustest import platforms as _host
 from collections.abc import Generator
 from contextlib import contextmanager
 import itertools
@@ -2156,7 +2157,7 @@ def test_two_files_in_one_directory_share_their_conftest_fixturedefs(tmp_path: P
 
 
 @pytest.mark.skipif(
-    sys.platform != "win32",
+    _host.host_tag() != "win32",
     reason="Two spellings of one path are two files on a case-sensitive filesystem.",
 )
 def test_a_conftest_reached_under_two_path_spellings_is_still_one_block(tmp_path: Path) -> None:

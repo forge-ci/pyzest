@@ -1,5 +1,6 @@
 """Comprehensive tests for marks support."""
 
+from rustest import platforms as _host
 import sys
 from typing import cast
 
@@ -54,7 +55,7 @@ def test_multiple_marks():
 def test_skipif_mark():
     """Test skipif mark with condition and reason."""
 
-    @mark.skipif(sys.platform == "win32", reason="Not supported on Windows")
+    @mark.skipif(_host.host_tag() == "win32", reason="Not supported on Windows")
     def test_unix_only():
         pass
 
@@ -157,7 +158,7 @@ def test_combining_standard_and_custom_marks():
     """Test combining standard marks with custom marks."""
 
     @mark.slow
-    @mark.skipif(sys.platform == "darwin", reason="macOS only")
+    @mark.skipif(_host.host_tag() == "darwin", reason="macOS only")
     @mark.integration
     @mark.xfail(reason="Known issue")
     def test_complex():

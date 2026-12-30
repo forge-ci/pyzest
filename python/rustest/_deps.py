@@ -174,6 +174,7 @@ import ast
 import contextlib
 import importlib.machinery
 import os
+from rustest import platforms as _host
 import sys
 import threading
 import time
@@ -533,11 +534,10 @@ class Recorder:
                 environ.__iter__.__code__: "all",
                 environ.__len__.__code__: "all",
             }
-        import platform
 
         # `platform.uname()` is the route to the node name on POSIX (`os.uname()` raises no audit
         # event) and on Windows; it is a Python function, so its start is seen even when cached.
-        self._identity_codes = frozenset({platform.uname.__code__})
+        self._identity_codes = frozenset({_host.machine_identity_code()})
         events = monitoring.events
         wanted = events.PY_START | events.PY_RESUME | events.PY_THROW
         for event in (events.PY_START, events.PY_RESUME):
@@ -714,7 +714,7 @@ class Recorder:
             key = os.fsdecode(key)
         if not isinstance(key, str):
             return
-        name = key.upper() if os.name == "nt" else key
+        name = _host.env_key(key)
         _tls.busy = True
         try:
             value = _env_value(key)
@@ -747,7 +747,7 @@ class Recorder:
         elif event in ("os.putenv", "os.unsetenv"):
             name = os.fsdecode(args[0])
             for collector in self._cur():
-                collector.own_env.add(name.upper() if os.name == "nt" else name)
+                collector.own_env.add(_host.env_key(name))
         elif event == "time.sleep":
             if isinstance(args[0], (int, float)) and args[0] > 0:
                 self._fail("uses the clock (time.sleep)")

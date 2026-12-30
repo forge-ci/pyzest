@@ -120,6 +120,7 @@ from __future__ import annotations
 # `FixtureRunner._close_loop` -- import it in their own bodies, and the only module-scope
 # reference left is the annotation on `self._loop`, which `from __future__ import
 # annotations` never evaluates.  Measured: worker boot 550 ms -> 300 ms.
+from rustest import platforms as _host
 from collections.abc import (
     Callable,
     Generator,
@@ -6435,7 +6436,7 @@ def evaluate_condition(
             # `eval` is the ported behaviour, not a shortcut: the string is an expression the
             # user wrote in their own test file, which this process is already importing and
             # executing, so it grants no capability the test module does not already have.
-            # `ast.literal_eval` cannot express `sys.platform == "win32"`, which is the whole
+            # `ast.literal_eval` cannot express `_host.windows()`, which is the whole
             # point of a string condition.  Source: `_pytest/skipping.py` l. 115-118.
             result = eval(condition_code, globals_)  # noqa: S307 - pytest's own semantics
         except SyntaxError as exc:
@@ -8920,7 +8921,7 @@ def keyboard_interrupt_banner(exc: KeyboardInterrupt) -> str:
     import shutil
 
     message = traceback.format_exception_only(type(exc), exc)[-1].strip()
-    width = shutil.get_terminal_size().columns - (1 if sys.platform == "win32" else 0)
+    width = shutil.get_terminal_size().columns - _host.terminal_margin()
     fill = "!" * max((width - len(message) - 2) // 2, 1)
     rule = f"{fill} {message} {fill}"
     if len(rule) + 1 <= width:
