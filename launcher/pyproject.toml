@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "pyzest"
-version = "0.2.0"
+version = "0.2.1"
 description = "Pytest-compatible Python test runner with a native Rust engine"
 requires-python = ">=3.12"
 dependencies = ["rich>=13", "pytest>=8"]

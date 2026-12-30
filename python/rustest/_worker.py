@@ -6878,6 +6878,10 @@ class _UnittestOutcomeRecorder(unittest.TestResult):
 
     def first_outcome(self) -> BaseException | None:
         """The exception the call phase is reported as — pytest's ``_excinfo.pop(0)``."""
+        # A skipped subcase must never mask a later failure or cleanup error.
+        for outcome in self.outcomes:
+            if not isinstance(outcome, _Skipped):
+                return outcome
         return self.outcomes[0] if self.outcomes else None
 
     def _record_raw(self, err: _SysExcInfo) -> None:
@@ -6885,6 +6889,17 @@ class _UnittestOutcomeRecorder(unittest.TestResult):
         if value is None:  # pragma: no cover - unittest never passes the empty triple here
             value = RuntimeError("unittest reported a failure with no exception")
         self.outcomes.append(value)
+
+    @override
+    def addSubTest(
+        self, test: unittest.TestCase, subtest: unittest.TestCase, err: _SysExcInfo | None
+    ) -> None:
+        # unittest's default callback writes to failures/errors, which this
+        # recorder never reads. Keep running sibling cases and tearDown.
+        if err is not None:
+            self._record_raw(err)
+            if hasattr(self.outcomes[-1], "add_note"):
+                self.outcomes[-1].add_note(str(subtest))
 
     @override
     def addError(self, test: unittest.TestCase, err: _SysExcInfo) -> None:

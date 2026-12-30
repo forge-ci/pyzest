@@ -40,7 +40,7 @@ def worker_args(args: list[str]) -> list[str]:
 def main() -> int:
     args = sys.argv[1:]
     if args == ["--version"]:
-        print("pyzest 0.2.0")
+        print("pyzest 0.2.1")
         return 0
     if args in (["-h"], ["--help"]):
         print(

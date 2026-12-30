@@ -80,10 +80,20 @@ class LauncherTest(unittest.TestCase):
                 root = Path(directory)
                 (root / "test_good.py").write_text("def test_ok(): assert True\n")
                 (root / "test_bad.py").write_text("def test_bad(): assert False\n")
+                (root / "test_bad_sub.py").write_text(
+                    "import unittest\n"
+                    "class Cases(unittest.TestCase):\n"
+                    "    def test_bad(self):\n"
+                    "        for i in range(3):\n"
+                    "            with self.subTest(i=i):\n"
+                    "                if i == 0: self.skipTest('first')\n"
+                    "                self.assertNotEqual(i, 1)\n"
+                )
                 (root / "empty").mkdir()
                 (root / "broken.py").write_text("def test_invalid(\n")
                 for args, expected in [
                     (["empty"], 5),
+                    (["test_bad_sub.py"], 1),
                     (["test_good.py", "broken.py"], 2),
                     (["test_good.py"], 0),
                     (["-n", "2", "test_good.py", "test_bad.py"], 1),
