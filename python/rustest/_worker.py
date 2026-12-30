@@ -5087,6 +5087,8 @@ def _plain_function(
         or code.co_kwonlyargcount
         or code.co_flags & _NONPLAIN_FLAGS
         # Includes __wrapped__, __signature__, __test__, marks and arbitrary keywords.
+        # A custom mapping can report false even with __test__ or marks.
+        or type(func.__dict__) is not dict
         or func.__dict__
         # Python 3.14 can run user code when inspect.signature evaluates annotations.
         or getattr(func, "__annotate__", None) is not None
